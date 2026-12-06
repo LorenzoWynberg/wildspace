@@ -1,0 +1,33 @@
+{
+  "integrationBranch": "main",
+  "envFiles": [".env"],
+  "install": "npm ci",
+  "env": {
+    "CARGO_BUILD_BUILD_DIR": "{workspace-root}/target"
+  },
+  "gate": "cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && npm run types:check && npm run check && npm run build",
+  "preflight": "cargo fmt --check && npm run types:check && npm run check",
+  "targetedTest": "cargo test {names}",
+  "format": "cargo fmt && npm run check:fix",
+  "docsPaths": [
+    {
+      "path": "docs",
+      "when": "scope, game design, data ownership, hosting or architecture changes"
+    },
+    {
+      "path": "README.md",
+      "when": "how to run, deploy or demo the project changes"
+    }
+  ],
+  "sharedResources": [
+    {
+      "resource": "the local PostgreSQL server the test suite reaches through DATABASE_URL in .env; refresh_database creates numbered copies named after that database (wildspace_1, wildspace_2, ...) and rebuilds them when migrations or source change",
+      "isolatedBy": null
+    },
+    {
+      "resource": "the cargo registry and git caches under ~/.cargo",
+      "isolatedBy": "nothing isolates it and nothing needs to: cargo takes a file lock on its package cache, so concurrent builds wait rather than corrupt it"
+    }
+  ],
+  "briefConventions": "Gate runs remote: GitHub Actions (.github/workflows/ci.yml) runs the same Rust and frontend checks on every PR. Tests share one local Postgres whose per-test copies are named after the .env database, so two worktrees running cargo test at once can rebuild each other's copies; keep migration-changing slices out of the same wave. Each worktree builds into its own target/ (CARGO_BUILD_BUILD_DIR) because the scaffold's shared build-dir lets a test binary from another checkout be reused with that checkout's CARGO_MANIFEST_DIR baked in. Before writing Laravel Rust code, read the matching project skill at .agents/skills/<name>/SKILL.md and the installed framework docs it points to; never guess APIs from Laravel PHP. The Three.js prototype lives in prototype/index.html. PRs target main; branch as feature/<slug>."
+}
