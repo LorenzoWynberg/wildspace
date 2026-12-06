@@ -6,7 +6,7 @@ import { removeGuest, steerGuest, upsertGuest } from '../guests';
 import { type Motion, motionOf } from '../player';
 import { addPlant, MAX_PLANTS, type PlantState, removePlant, replacePlant, secondsGrown } from '../plants';
 import type { Badge } from '../ui';
-import type { Sharing, World } from '../world';
+import { isShared, type Sharing, type World } from '../world';
 import { createApi, type Credentials, HttpError, type ServerBug, type ServerPlant, type WorldSnapshot } from './api';
 import { connectEcho, onSocketState, type SocketState } from './echo';
 import { type Identity, register, storedIdentity } from './guest';
@@ -212,7 +212,7 @@ export function joinSharedWorld(world: World, badge: Badge): void {
         },
         watered(plant) {
             // A plant still waiting for its id, or one planted offline, only lives here.
-            if (!/^\d+$/.test(plant.id)) return;
+            if (!isShared(plant.id)) return;
             api.post<ServerPlant>(`/api/plants/${plant.id}/water`).then(
                 (shared) => updatePlant(shared, serverNow()),
                 (error: unknown) => {
@@ -230,9 +230,10 @@ export function joinSharedWorld(world: World, badge: Badge): void {
                     // A snapshot can bring the bug in before this answer does: keep the one already flying.
                     const twin = world.bugs.find((b) => b.id === id && b !== bug);
                     if (twin) removeBug(world, twin);
-                    // Caught again before the server answered: it stays caught.
-                    if (bug.g.parent === null) world.caught.add(id);
                     bug.id = id;
+                    // Caught before the server answered, as itself or as the snapshot's copy: it stays caught.
+                    if (bug.g.parent === null) world.caught.add(id);
+                    else if (world.caught.has(id)) removeBug(world, bug);
                 },
                 (error: unknown) => {
                     // Turned away: back in the jar. Unreachable: it stays, flying in this valley alone.
@@ -378,8 +379,8 @@ export function joinSharedWorld(world: World, badge: Badge): void {
         }
         world.share = sharing;
         // Seeds planted before the server answered go out now, so they are not this browser's alone.
-        for (const plant of world.plants) if (!/^\d+$/.test(plant.id)) sharing.planted(plant, true);
-        for (const bug of world.bugs) if (bug.id?.startsWith('local-')) sharing.released(bug);
+        for (const plant of world.plants) if (!isShared(plant.id)) sharing.planted(plant, true);
+        for (const bug of world.bugs) if (bug.id !== null && !isShared(bug.id)) sharing.released(bug);
         setInterval(() => {
             if (!document.hidden) void refresh().catch(() => undefined);
         }, POLL_MS);

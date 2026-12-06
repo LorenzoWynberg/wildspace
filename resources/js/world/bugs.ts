@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { glowTexture } from './effects';
 import { G, std } from './materials';
 import { heightAt, smooth } from './terrain';
-import { localId, type Stage, type World } from './world';
+import { isShared, localId, type Stage, type World } from './world';
 
 export type BugKind = 'butterfly' | 'bee' | 'glow';
 
@@ -107,7 +107,10 @@ export function removeBug(world: World, bug: Bug): void {
     if (at >= 0) world.bugs.splice(at, 1);
 }
 
-/** A bug someone let go, circling `home`; the oldest released ones retire past `MAX_RELEASED`. */
+/**
+ * A bug someone let go, circling `home`. Past `MAX_RELEASED` shared bugs the lowest ids retire, as the
+ * snapshot drops them; one still waiting for its id is never retired, or it would be lost to the jar.
+ */
 export function addReleasedBug(
     world: World,
     kind: BugKind,
@@ -116,8 +119,8 @@ export function addReleasedBug(
     from: THREE.Vector3 | null = null,
 ): Bug {
     const bug = makeBug(world, world.bugs, kind, home, from, id);
-    const released = world.bugs.filter((b) => b.id !== null);
-    for (const old of released.slice(0, Math.max(0, released.length - MAX_RELEASED))) removeBug(world, old);
+    const shared = world.bugs.filter((b) => isShared(b.id)).sort((a, b) => Number(a.id) - Number(b.id));
+    for (const old of shared.slice(0, Math.max(0, shared.length - MAX_RELEASED))) removeBug(world, old);
     return bug;
 }
 

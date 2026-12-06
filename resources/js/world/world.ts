@@ -59,6 +59,8 @@ export interface Sharing {
 
 /** An id for something made here that the shared world has not numbered yet. */
 export const localId = (): string => `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+/** Whether an id is one the shared world gave out, rather than a `localId` still waiting for one. */
+export const isShared = (id: string | null): id is string => id !== null && /^\d+$/.test(id);
 
 export const flatDistance = (a: THREE.Vector3, b: THREE.Vector3): number => Math.hypot(a.x - b.x, a.z - b.z);
 

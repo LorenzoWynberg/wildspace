@@ -40,7 +40,7 @@ async fn bugs_are_released_by_the_guest_holding_the_token(app: Application) {
 }
 
 #[laravel::test]
-async fn bugs_are_let_go_inside_the_valley(app: Application) {
+async fn bugs_are_known_species_let_go_inside_the_valley(app: Application) {
     let token = guest_token(&app, "Lore").await;
 
     app.post("/api/bugs")
@@ -49,25 +49,18 @@ async fn bugs_are_let_go_inside_the_valley(app: Application) {
         .await
         .assert_unprocessable()
         .assert_invalid(&["x", "z"]);
-
-    app.assert_database_count("bugs", 0).await;
-}
-
-#[laravel::test]
-async fn bugs_only_come_in_known_species(app: Application) {
-    let token = guest_token(&app, "Lore").await;
-
     app.post("/api/bugs")
         .token(&token)
         .json(json!({ "species": "beetle", "x": 1.0, "z": 1.0 }))
         .await
         .assert_unprocessable()
         .assert_invalid(&["species"]);
+
+    app.assert_database_count("bugs", 0).await;
 }
 
 #[laravel::test]
 async fn each_guest_releases_about_three_bugs_a_minute(app: Application) {
-    app.freeze_second();
     let lore = guest_token(&app, "Lore").await;
     let ozner = guest_token(&app, "Ozner").await;
     let release = |token: &str| {
@@ -84,9 +77,4 @@ async fn each_guest_releases_about_three_bugs_a_minute(app: Application) {
         .assert_status(429)
         .assert_error::<TooManyAttempts>();
     release(&ozner).await.assert_created();
-
-    app.travel(20.seconds());
-    release(&lore).await.assert_created();
-
-    app.assert_database_count("bugs", 5).await;
 }

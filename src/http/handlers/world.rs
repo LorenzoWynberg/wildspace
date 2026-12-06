@@ -43,7 +43,7 @@ pub async fn show() -> laravel::Result<Json<World>> {
         now,
         plants: plants
             .iter()
-            .map(|plant| plant.snapshot(&plant.guest.name, &Bug::released_near(&bees, plant.x, plant.z), now))
+            .map(|plant| plant.snapshot(&plant.guest.name, &bees, now))
             .collect(),
         bugs: bugs.iter().map(|bug| bug.snapshot(&bug.guest.name)).collect(),
     }))

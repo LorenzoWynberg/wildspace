@@ -151,9 +151,9 @@ async fn the_world_snapshot_lists_bugs_released_in_the_last_half_hour(app: Appli
 
     app.travel(11.minutes());
 
-    app.get("/api/world")
-        .token(&token)
-        .await
+    let world = app.get("/api/world").token(&token).await;
+    assert_eq!(world.json()["bugs"].as_array().unwrap().len(), 1);
+    world
         .assert_exact_json_structure(json!({
             "now": null,
             "plants": [],

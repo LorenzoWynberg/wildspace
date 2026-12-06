@@ -9,7 +9,7 @@ pub async fn store(mut plant: Plant) -> laravel::Result<Json<PlantSnapshot>> {
 
     let now = laravel::now().timestamp();
     let bees = Bug::busy_bees(now).await?;
-    let snapshot = plant.snapshot(&plant.guest.name, &Bug::released_near(&bees, plant.x, plant.z), now);
+    let snapshot = plant.snapshot(&plant.guest.name, &bees, now);
     broadcast_to_others(PlantWatered {
         plant: snapshot.clone(),
     })

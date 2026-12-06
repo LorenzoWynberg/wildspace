@@ -31,7 +31,7 @@ pub async fn store(
 
     let now = laravel::now().timestamp();
     let bees = Bug::busy_bees(now).await?;
-    let snapshot = plant.snapshot(&guest.name, &Bug::released_near(&bees, plant.x, plant.z), now);
+    let snapshot = plant.snapshot(&guest.name, &bees, now);
     broadcast_to_others(PlantPlanted {
         plant: snapshot.clone(),
     })

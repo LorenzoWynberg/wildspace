@@ -51,8 +51,9 @@ export function createTargeting(world: World, ui: Overlay): Targeting {
     const candidates = (): Targetable[] => [...world.animals, ...world.guests.values(), ...world.plants];
     // Bees and butterflies hide at night, and a hidden bug can't be clicked.
     const clickable = (): Targetable[] => [...candidates(), ...world.bugs.filter((bug) => bug.g.visible)];
-    // Removing a guest, a plant or a bug takes it out of the scene, so a target with no parent is gone.
-    const exists = (t: Targetable): boolean => t.g.parent !== null;
+    // Removing a guest, a plant or a bug takes it out of the scene, so a target with no parent is gone;
+    // a bug that has hidden for the night is out of reach too.
+    const exists = (t: Targetable): boolean => t.g.parent !== null && (t.type !== 'bug' || t.g.visible);
 
     function ringScale(t: Targetable): number {
         if (t.type === 'animal') return Math.max(0.55, t.sp.len * 1.5);

@@ -127,6 +127,14 @@ async fn plants_near_a_released_bee_grow_half_again_as_fast(app: Application) {
     };
     let buzzed = plant(1.0).await.json()["id"].as_u64().unwrap();
     let quiet = plant(10.0).await.json()["id"].as_u64().unwrap();
+    let tree = app
+        .post("/api/plants")
+        .token(&token)
+        .json(json!({ "species": "tree", "x": 2.0, "z": 3.0 }))
+        .await
+        .json()["id"]
+        .as_u64()
+        .unwrap();
 
     // Two bees on one plant buzz no faster than one.
     for _ in 0..2 {
@@ -144,5 +152,12 @@ async fn plants_near_a_released_bee_grow_half_again_as_fast(app: Application) {
             { "id": buzzed, "stage": 1, "stage_progress": 0.0 },
             { "id": quiet, "stage": 0 },
         ],
+    }));
+
+    // The buzz lasts ten minutes: 900 s of growth plus half of 600 is halfway through a tree's second stage.
+    app.travel(820.seconds());
+
+    app.get("/api/world").token(&token).await.assert_json(json!({
+        "plants": [{}, {}, { "id": tree, "stage": 1, "stage_progress": 0.5 }],
     }));
 }

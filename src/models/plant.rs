@@ -3,13 +3,14 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::Guest;
+use crate::models::{Bug, Guest};
 
 const VALLEY_RADIUS: f64 = 24.0;
 const MIN_SPACING: f64 = 0.8;
 const WATERING_SECONDS: f64 = 10.0 * 60.0;
-/// A bee makes the plants around it grow half again as fast, for this long after it is let go.
+/// A bee makes the plants within reach grow half again as fast, for this long after it is let go.
 const BEE_SECONDS: i64 = 10 * 60;
+const BEE_REACH: f64 = 4.0;
 const BEE_SPEEDUP: f64 = 0.5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
@@ -116,9 +117,10 @@ impl Plant {
         growth(self.species, effective)
     }
 
-    /// The plant as of `now`, sped up by the bees released near it at `bees`.
-    pub fn snapshot(&self, planted_by: &str, bees: &[Timestamp], now: Timestamp) -> PlantSnapshot {
-        let growth = self.growth_at(bees, now);
+    /// The plant as of `now`, sped up by any of `bees` within reach. The bees are passed in rather
+    /// than queried, so one load serves a whole snapshot of plants.
+    pub fn snapshot(&self, planted_by: &str, bees: &[Bug], now: Timestamp) -> PlantSnapshot {
+        let growth = self.growth_at(&self.bees_released_near(bees), now);
 
         PlantSnapshot {
             id: self.id,
@@ -138,8 +140,15 @@ impl Plant {
             .map_or(0.0, |watered_at| seconds_between(watered_at, now).min(WATERING_SECONDS))
     }
 
-    /// Extra growth from nearby bees. Bees don't stack with each other: a plant is buzzing or it
-    /// isn't, so overlapping windows count once. They do stack with watering.
+    fn bees_released_near(&self, bees: &[Bug]) -> Vec<Timestamp> {
+        bees.iter()
+            .filter(|bee| (bee.x - self.x).hypot(bee.z - self.z) <= BEE_REACH)
+            .map(|bee| bee.created_at)
+            .collect()
+    }
+
+    /// Bees don't stack with each other: a plant is buzzing or it isn't, so overlapping windows
+    /// count once. They do stack with watering.
     fn bee_bonus_at(&self, bees: &[Timestamp], now: Timestamp) -> f64 {
         let elapsed = seconds_between(self.created_at, now);
         let mut windows: Vec<(f64, f64)> = bees
@@ -148,7 +157,6 @@ impl Plant {
                 let start = released.duration_since(self.created_at).as_secs_f64();
                 (start.max(0.0), (start + BEE_SECONDS as f64).min(elapsed))
             })
-            .filter(|(start, end)| end > start)
             .collect();
         windows.sort_by(|a, b| a.0.total_cmp(&b.0));
 
