@@ -9,15 +9,15 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 import { animateAnimal, nearestAnimal, pet, populateAnimals, updateAnimals } from './animals';
 import { buildFireflies, releaseBugs, seedBugs, updateBugs } from './bugs';
-import { floatHeart, updateEffects } from './effects';
+import { updateEffects } from './effects';
 import { type Guest, NEIGHBOURS, updateGuests, upsertGuest } from './guests';
 import { bindInput } from './input';
-import { buildLandscape, inPen } from './landscape';
+import { buildLandscape, type Zone, zoneAt } from './landscape';
 import { createPlayer, jump, movePlayer } from './player';
 import { animateTrees, growPlants, nearestTree, plantSeed, shakeTree } from './plants';
 import { buildClouds, buildStars, createDaylight, DAY_SECONDS, phaseName } from './sky';
 import { createTargeting } from './targeting';
-import { buildIsland, createRandom, pondDist, wildness } from './terrain';
+import { buildIsland, createRandom } from './terrain';
 import { createToaster, overlay, placeTag } from './ui';
 import type { Stage, Targetable, World } from './world';
 
@@ -92,7 +92,8 @@ function applyTime(t: number): void {
     world.night = daylight.apply(t);
     fireflies.material.opacity = world.night;
     stars.opacity = world.night * 0.9;
-    ui.phase.textContent = phaseName(t);
+    const phase = phaseName(t);
+    if (ui.phase.textContent !== phase) ui.phase.textContent = phase;
 }
 
 function setPlaying(value: boolean): void {
@@ -128,8 +129,7 @@ function release(): void {
 function interact(): void {
     const animal = nearestAnimal(world, INTERACT_RADIUS.animal);
     if (animal) {
-        floatHeart(world, animal.g.position);
-        world.toast(pet(animal));
+        world.toast(pet(world, animal));
         return;
     }
     const tree = nearestTree(world, INTERACT_RADIUS.tree);
@@ -156,33 +156,30 @@ const held = bindInput(renderer.domElement, {
 });
 
 // ---------- loop ----------
+// The canvas fills the window, so its rectangle only changes on resize; reading it every frame forces a layout.
+let rect = renderer.domElement.getBoundingClientRect();
 function resize(): void {
     const w = ui.world.clientWidth;
     const h = ui.world.clientHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    rect = renderer.domElement.getBoundingClientRect();
 }
 new ResizeObserver(resize).observe(ui.world);
 resize();
 
-function zoneAt(x: number, z: number): string {
-    if (inPen(land.pen, x, z, 0.2)) return 'Farm';
-    if (wildness(x, z) > 0.4) return 'Wild Grass';
-    if (pondDist(x, z) < 5) return 'Pond';
-    return 'Meadow';
-}
-const ZONE_GREETINGS: Record<string, string> = {
+const ZONE_GREETINGS: Partial<Record<Zone, string>> = {
     'Wild Grass': 'Wild Grass: tall, golden and quiet',
     Farm: 'The farm: say hello to the cows and pigs',
 };
-let zone = '';
+let zone: Zone | null = null;
 
 function updateZone(): void {
-    const next = zoneAt(me.g.position.x, me.g.position.z);
+    const next = zoneAt(land.pen, me.g.position.x, me.g.position.z);
     if (next === zone) return;
     // No greeting for the zone you start in.
-    const greeting = ZONE_GREETINGS[next] as string | undefined;
+    const greeting = ZONE_GREETINGS[next];
     if (greeting && zone) world.toast(greeting);
     zone = next;
     ui.zone.textContent = next;
@@ -207,7 +204,8 @@ const moved = new THREE.Vector3();
 
 renderer.setAnimationLoop((time: number) => {
     timer.update(time);
-    const dt = Math.min(timer.getDelta(), 0.05);
+    // Clamped both ways: a long hidden tab would teleport everyone, and the first frame can come out negative.
+    const dt = Math.min(Math.max(timer.getDelta(), 0), 0.05);
     const now = Date.now();
     world.elapsed += dt;
     if (playing) {
@@ -232,7 +230,6 @@ renderer.setAnimationLoop((time: number) => {
     controls.target.add(moved);
     controls.target.y += (me.g.position.y + 0.6 - controls.target.y) * Math.min(1, dt * 5);
 
-    const rect = renderer.domElement.getBoundingClientRect();
     updateGuests(world, dt, camera, rect);
     placeTag(me.tag, me.g.position, 1.55, camera, rect);
     if (dog.tag) placeTag(dog.tag, dog.g.position, 0.95, camera, rect);

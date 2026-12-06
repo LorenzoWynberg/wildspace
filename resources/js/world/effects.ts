@@ -18,6 +18,7 @@ function canvasTexture(
     return texture;
 }
 
+// Read as sRGB, unlike the glow below: the prototype read it as linear, which washed the pink out.
 const heartTexture = canvasTexture((x) => {
     x.fillStyle = '#f06b8a';
     x.beginPath();

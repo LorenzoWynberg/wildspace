@@ -29,7 +29,7 @@ export default defineConfig({
     ]),
     build: {
         // The three chunk is the WebGL renderer itself (about 580 kB, 145 kB gzipped) and has no smaller split,
-        // so the limit sits just above it: a chunk that grows past three still warns.
+        // so the limit sits just above it: any chunk past 600 kB, three after an upgrade included, still warns.
         chunkSizeWarningLimit: 600,
         rolldownOptions: {
             output: {

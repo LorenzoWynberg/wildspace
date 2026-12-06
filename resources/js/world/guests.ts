@@ -55,7 +55,10 @@ export function upsertGuest(world: Stage & Pick<World, 'guests'>, state: GuestSt
     if (existing) {
         existing.name = state.name;
         existing.tag.textContent = state.name;
-        if (!existing.wanders) existing.target = new THREE.Vector3(state.x, 0, state.z);
+        if (!existing.wanders) {
+            existing.target = new THREE.Vector3(state.x, 0, state.z);
+            existing.wait = 0;
+        }
         return existing;
     }
     const critter = makeCritter(world.scene, state.color, state.name, false);
@@ -103,9 +106,12 @@ export function updateGuests(world: World, dt: number, camera: THREE.Camera, rec
         const p = o.g.position;
         const dMe = p.distanceTo(mp);
         if (dMe < 2.6) {
-            // Guests stop and turn to face you when you walk up, and say hi once per visit.
-            o.wait = Math.max(o.wait, 1);
-            if (o.wanders) o.target = null;
+            // Wandering guests stop and turn to face you when you walk up, and say hi each time you approach.
+            // A guest driven from outside keeps walking to where it was told to be.
+            if (o.wanders) {
+                o.wait = Math.max(o.wait, 1);
+                o.target = null;
+            }
             turnTo(o.g, Math.atan2(mp.x - p.x, mp.z - p.z), Math.min(1, dt * 6));
             if (!o.greeted) {
                 o.greeted = true;
@@ -125,7 +131,7 @@ export function updateGuests(world: World, dt: number, camera: THREE.Camera, rec
             const len = d.length();
             if (len < 0.2) {
                 o.target = null;
-                o.wait = 1.5 + world.rand() * 5;
+                if (o.wanders) o.wait = 1.5 + world.rand() * 5;
             } else {
                 d.normalize();
                 const nx = p.x + d.x * o.speed * dt;

@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { G, M, petal, shadowy, std } from './materials';
 import { fbm, hash, heightAt, POND, pondDist, type Random, wildness } from './terrain';
 
+/** How far from the centre anyone may walk: inside the beach, short of the glass edge. */
+export const WALK_RADIUS = 21;
+
 /** A round obstacle the player and the animals walk around. */
 export interface Solid {
     x: number;
@@ -44,7 +47,20 @@ export const inPen = (pen: Pen, x: number, z: number, margin = 0): boolean =>
 export const clearOfSolids = (solids: Solid[], x: number, z: number, margin: number): boolean =>
     solids.every((s) => (s.x - x) ** 2 + (s.z - z) ** 2 > (s.r + margin) ** 2);
 
-/** The first flat, dry, tame spot scanning from the north-west: the farm pen goes there. */
+/** Dry ground inside the walkable disc, clear of every obstacle: where you can stand. */
+export const walkable = (solids: Solid[], x: number, z: number): boolean =>
+    heightAt(x, z) > 0.3 && Math.hypot(x, z) < WALK_RADIUS && clearOfSolids(solids, x, z, 0.3);
+
+export type Zone = 'Farm' | 'Wild Grass' | 'Pond' | 'Meadow';
+
+export function zoneAt(pen: Pen, x: number, z: number): Zone {
+    if (inPen(pen, x, z, 0.2)) return 'Farm';
+    if (wildness(x, z) > 0.4) return 'Wild Grass';
+    if (pondDist(x, z) < 5) return 'Pond';
+    return 'Meadow';
+}
+
+/** The first flat, dry, tame spot in a scan from (-15, 14) toward (4, -6): the farm pen goes there. */
 function findPen(): Pen {
     for (let cz = 14; cz >= -6; cz--) {
         for (let cx = -15; cx <= 4; cx++) {

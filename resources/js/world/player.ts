@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import { type Critter, makeCritter } from './critter';
-import { clearOfSolids, type Solid } from './landscape';
+import { type Solid, walkable } from './landscape';
 import { heightAt } from './terrain';
 
 export interface Player extends Critter {
@@ -12,7 +12,7 @@ export interface Player extends Critter {
     squash: number;
 }
 
-export const SPAWN = { x: 0, z: 2 } as const;
+const SPAWN = { x: 0, z: 2 } as const;
 
 export function createPlayer(scene: THREE.Scene): Player {
     const me: Player = { ...makeCritter(scene, 0x8fd0a0, 'You', true), vy: 0, jump: 0, walk: 0, squash: 0 };
@@ -20,9 +20,6 @@ export function createPlayer(scene: THREE.Scene): Player {
     me.g.rotation.y = Math.atan2(-6, -11);
     return me;
 }
-
-export const walkable = (solids: Solid[], x: number, z: number): boolean =>
-    heightAt(x, z) > 0.3 && Math.hypot(x, z) < 21 && clearOfSolids(solids, x, z, 0.3);
 
 export const facing = (me: Player): THREE.Vector3 =>
     new THREE.Vector3(Math.sin(me.g.rotation.y), 0, Math.cos(me.g.rotation.y));
@@ -36,10 +33,7 @@ export function jump(me: Player): void {
 const dir = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 
-/**
- * Tank controls: W/S walk, A/D turn (the camera turns with you), Q/E step sideways.
- * Returns whether you moved this frame.
- */
+/** Tank controls: W/S walk, A/D turn (the camera turns with you), Q/E step sideways. */
 export function movePlayer(
     me: Player,
     solids: Solid[],
@@ -47,7 +41,7 @@ export function movePlayer(
     dt: number,
     camera: THREE.Camera,
     pivot: THREE.Vector3,
-): boolean {
+): void {
     const key = (...names: string[]): number => (names.some((n) => held.has(n)) ? 1 : 0);
     const turn = key('a', 'arrowleft') - key('d', 'arrowright');
     if (turn) {
@@ -93,5 +87,4 @@ export function movePlayer(
     me.bob.position.y = moving && me.jump === 0 ? Math.abs(Math.sin(me.walk * 11)) * 0.16 : 0;
     const sq = me.squash;
     me.bob.scale.set(1 + sq * 0.5, 1 - sq * 0.6, 1 + sq * 0.5);
-    return moving;
 }

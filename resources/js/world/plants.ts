@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 
 import { dropLeaves } from './effects';
-import { makeTree, type Tree } from './landscape';
+import { makeTree, type Tree, walkable } from './landscape';
 import { G, petal, PETALS, PETAL_NAMES, shadowy, std } from './materials';
-import { facing, walkable } from './player';
+import { facing } from './player';
 import { heightAt, smooth } from './terrain';
 import type { World } from './world';
 
@@ -32,6 +32,8 @@ export interface Plant extends PlantState {
 const GROW_SECONDS: Record<PlantKind, number> = { flower: 1.2, tree: 14 };
 /** Oldest plants are cleared past this, so a long session can't grind the frame rate down. */
 const MAX_PLANTS = 220;
+/** A planted tree grows to a little under the size of the wild ones. */
+const SAPLING_SCALE = 0.9;
 
 const stemGeometry = new THREE.CylinderGeometry(0.025, 0.03, 0.6, 5);
 const stemMaterial = std(0x5f9a48);
@@ -58,7 +60,7 @@ function buildFlower(color: number): THREE.Group {
     return g;
 }
 
-function removePlant(world: World, plant: Plant): void {
+function unplant(world: World, plant: Plant): void {
     world.scene.remove(plant.g);
     const { tree } = plant;
     if (tree) {
@@ -69,12 +71,25 @@ function removePlant(world: World, plant: Plant): void {
     }
 }
 
-/** Adds a plant to the valley. It starts as a seed and grows from its `plantedAt` time. */
+/** Removes a plant by id, as when the shared world says it is gone. */
+export function removePlant(world: World, id: string): void {
+    const index = world.plants.findIndex((p) => p.id === id);
+    if (index < 0) return;
+    const [plant] = world.plants.splice(index, 1);
+    unplant(world, plant);
+}
+
+/**
+ * Adds a plant to the valley. It starts as a seed and grows from its `plantedAt` time.
+ * Adding an id that is already planted returns the existing plant, so a re-sent snapshot is harmless.
+ */
 export function addPlant(world: World, state: PlantState): Plant {
+    const existing = world.plants.find((p) => p.id === state.id);
+    if (existing) return existing;
     let g: THREE.Group;
     let tree: Tree | null = null;
     if (state.kind === 'tree') {
-        tree = makeTree(world.scene, world.land, world.rand, state.x, state.z, 0.9, state.pine);
+        tree = makeTree(world.scene, world.land, world.rand, state.x, state.z, SAPLING_SCALE, state.pine);
         tree.growing = true;
         g = tree.g;
     } else {
@@ -88,7 +103,7 @@ export function addPlant(world: World, state: PlantState): Plant {
     world.plants.push(plant);
     if (world.plants.length > MAX_PLANTS) {
         const oldest = world.plants.shift();
-        if (oldest) removePlant(world, oldest);
+        if (oldest) unplant(world, oldest);
     }
     return plant;
 }
@@ -103,7 +118,7 @@ export function growPlants(world: World, now: number): void {
         if (p.grown) continue;
         const k = growth(p, now);
         if (p.kind === 'tree') {
-            p.g.scale.setScalar((0.2 + 0.8 * smooth(0, 1, k)) * 0.9);
+            p.g.scale.setScalar((0.2 + 0.8 * smooth(0, 1, k)) * SAPLING_SCALE);
         } else {
             // Flowers pop up, overshoot a little and settle.
             p.g.scale.setScalar(Math.max(0.001, 1 + Math.sin(k * Math.PI) * 0.25 * (1 - k) - Math.pow(1 - k, 3)));

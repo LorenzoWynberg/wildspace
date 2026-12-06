@@ -15,7 +15,12 @@ const bodyGeometry = new THREE.SphereGeometry(0.42, 24, 18);
 const eyeGeometry = new THREE.SphereGeometry(0.055, 10, 8);
 const cheekGeometry = new THREE.SphereGeometry(0.06, 10, 8);
 
-export function makeCritter(scene: THREE.Scene, color: THREE.ColorRepresentation, name: string, me: boolean): Critter {
+export function makeCritter(
+    scene: THREE.Scene,
+    color: THREE.ColorRepresentation,
+    name: string,
+    isPlayer: boolean,
+): Critter {
     const g = new THREE.Group();
     const bob = new THREE.Group();
     g.add(bob);
@@ -32,7 +37,7 @@ export function makeCritter(scene: THREE.Scene, color: THREE.ColorRepresentation
         cheek.position.set(sx * 0.25, 0.38, 0.32);
         bob.add(cheek);
     }
-    if (me) {
+    if (isPlayer) {
         // The straw hat: how you find yourself in a crowd.
         const brim = shadowy(new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.04, 20), M.hat));
         brim.position.y = 0.74;
@@ -54,5 +59,5 @@ export function makeCritter(scene: THREE.Scene, color: THREE.ColorRepresentation
         bob.add(leaf);
     }
     scene.add(g);
-    return { g, bob, tag: createTag(name, me) };
+    return { g, bob, tag: createTag(name, isPlayer) };
 }

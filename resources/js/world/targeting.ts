@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 
 import { pet } from './animals';
-import { floatHeart } from './effects';
 import { facing } from './player';
 import { describePlant, growth } from './plants';
 import { heightAt } from './terrain';
@@ -43,12 +42,8 @@ export function createTargeting(world: World, ui: Overlay): Targeting {
     const pointer = new THREE.Vector2();
 
     const candidates = (): Targetable[] => [...world.animals, ...world.guests.values(), ...world.plants];
-    const exists = (t: Targetable): boolean =>
-        t.type === 'animal'
-            ? world.animals.includes(t)
-            : t.type === 'guest'
-              ? world.guests.get(t.id) === t
-              : world.plants.includes(t);
+    // Removing a guest or a plant takes it out of the scene, so a target with no parent is gone.
+    const exists = (t: Targetable): boolean => t.g.parent !== null;
 
     function ringScale(t: Targetable): number {
         if (t.type === 'animal') return Math.max(0.55, t.sp.len * 1.5);
@@ -104,7 +99,7 @@ export function createTargeting(world: World, ui: Overlay): Targeting {
         if (!next) {
             // Everyone nearby has had a turn: start the round again from the closest.
             visited.clear();
-            next = bestNearby(current ? new Set([current]) : visited);
+            next = bestNearby(current ? new Set([current]) : visited) ?? current;
         }
         if (!next) {
             world.toast('Nobody nearby');
@@ -129,10 +124,7 @@ export function createTargeting(world: World, ui: Overlay): Targeting {
             t.greet = 0.6;
             t.wait = Math.max(t.wait, 1.5);
             world.toast(`${t.name} waves back`);
-        } else {
-            floatHeart(world, t.g.position);
-            world.toast(pet(t));
-        }
+        } else world.toast(pet(world, t));
     }
 
     function pick(

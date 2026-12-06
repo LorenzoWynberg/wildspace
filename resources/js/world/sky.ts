@@ -7,8 +7,9 @@ import { type Random, smooth } from './terrain';
 export const DAY_SECONDS = 150;
 
 /**
- * three r155 dropped the legacy lighting mode the prototype was tuned in, which scaled
- * hemisphere and directional light by π behind the scenes. Scaling here keeps its look.
+ * The prototype was tuned in three's legacy lighting mode (off by default since r155, removed
+ * in r165), which scaled hemisphere and directional light by π behind the scenes. Scaling here
+ * keeps its look.
  */
 const LEGACY_LIGHT = Math.PI;
 

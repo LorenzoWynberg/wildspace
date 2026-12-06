@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
-import { clearOfSolids, inPen } from './landscape';
+import { clearOfSolids, inPen, WALK_RADIUS } from './landscape';
+import { floatHeart } from './effects';
 import { G, M, shadowy } from './materials';
 import { facing } from './player';
 import { heightAt, pondDist, wildness } from './terrain';
@@ -302,7 +303,7 @@ export function populateAnimals(stage: Stage): { animals: Animal[]; dog: Animal 
 /** Farm animals stay inside the pen; everyone else stays out of it, off the water and clear of obstacles. */
 function okFor(world: World, a: Animal, x: number, z: number): boolean {
     const { pen, solids } = world.land;
-    if (heightAt(x, z) < 0.3 || Math.hypot(x, z) > 21) return false;
+    if (heightAt(x, z) < 0.3 || Math.hypot(x, z) > WALK_RADIUS) return false;
     if (a.kind === 'cow' || a.kind === 'pig') return inPen(pen, x, z, -0.5);
     if (inPen(pen, x, z, 0.35)) return false;
     return clearOfSolids(solids, x, z, 0.15);
@@ -448,7 +449,8 @@ export function animateAnimal(world: World, a: Animal, dt: number): void {
 }
 
 /** Pets an animal: it stops, looks content for a moment and a heart floats up. Returns its reply. */
-export function pet(a: Animal): string {
+export function pet(world: World, a: Animal): string {
+    floatHeart(world, a.g.position);
     a.loved = 2.5;
     a.target = null;
     a.wait = 2;

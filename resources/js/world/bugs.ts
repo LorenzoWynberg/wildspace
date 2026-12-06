@@ -22,6 +22,9 @@ export type Bug =
     | (BugBase & { kind: 'glow'; glow: THREE.Sprite })
     | (BugBase & { kind: 'butterfly' | 'bee'; left: THREE.Mesh; right: THREE.Mesh });
 
+/** Released bugs past this many retire, oldest first, so letting bugs go all session can't grind the frame rate down. */
+const MAX_RELEASED = 60;
+
 const wingGeometry = new THREE.PlaneGeometry(0.26, 0.2).translate(0.13, 0, 0);
 const WING_COLOURS = [0x8a7fd6, 0xf4a259, 0x7ec4e0, 0xf28fb0];
 
@@ -97,6 +100,11 @@ export function releaseBugs(world: World): string {
             home.y = heightAt(home.x, home.z);
         } else home = nearestHome(world, mp);
         makeBug(world, world.bugs, dark ? 'glow' : k === 2 ? 'bee' : 'butterfly', home, from);
+    }
+    const released = world.bugs.filter((bug) => bug.from !== null);
+    for (const bug of released.slice(0, Math.max(0, released.length - MAX_RELEASED))) {
+        world.scene.remove(bug.g);
+        world.bugs.splice(world.bugs.indexOf(bug), 1);
     }
     world.released += 3;
     world.me.squash = 0.25;

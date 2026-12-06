@@ -55,9 +55,9 @@ export function createToaster(element: HTMLElement): Toaster {
 }
 
 /** A floating name label that follows a character around the screen. */
-export function createTag(name: string, me = false): HTMLDivElement {
+export function createTag(name: string, isPlayer = false): HTMLDivElement {
     const tag = document.createElement('div');
-    tag.className = me ? 'tag me' : 'tag';
+    tag.className = isPlayer ? 'tag me' : 'tag';
     tag.textContent = name;
     tag.setAttribute('aria-hidden', 'true');
     document.body.appendChild(tag);
