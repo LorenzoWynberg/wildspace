@@ -3,8 +3,6 @@
 
 FROM rust:1.100-slim-trixie AS build
 WORKDIR /app
-# The checkout's .cargo/config.toml points the build at a cache outside the project.
-ENV CARGO_BUILD_BUILD_DIR=/app/target
 
 # Dependencies first, against stub sources, so a code change reuses this layer.
 COPY Cargo.toml Cargo.lock build.rs ./
@@ -35,7 +33,6 @@ USER wildspace
 # Off Laravel Cloud the server reads SERVER_PORT rather than PORT; 10000 is Render's default PORT.
 ENV SERVER_HOST=0.0.0.0 \
     SERVER_PORT=10000 \
-    REVERB_SERVER_HOST=0.0.0.0 \
     REVERB_SERVER_PORT=10000
 EXPOSE 10000
 

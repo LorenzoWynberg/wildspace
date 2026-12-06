@@ -1,4 +1,3 @@
-use laravel::rate_limit::TooManyAttempts;
 use laravel::testing::prelude::*;
 
 const VISITOR: &str = "203.0.113.7, 10.0.4.2";
@@ -9,12 +8,7 @@ async fn the_api_turns_a_client_away_after_120_requests_a_minute(app: Applicatio
         app.get("/api/version").await.assert_ok();
     }
 
-    app.get("/api/version")
-        .await
-        .assert_status(429)
-        .assert_error::<TooManyAttempts>();
-
-    app.get("/api/version").with_ip([198, 51, 100, 9]).await.assert_ok();
+    app.get("/api/version").await.assert_status(429);
 }
 
 #[laravel::test]

@@ -18,7 +18,7 @@ function staticWorld(): Plugin {
     let base = '/';
     return {
         name: 'wildspace:static-world',
-        apply: 'build',
+        apply: (_, { command, isSsrBuild }) => command === 'build' && !isSsrBuild,
         configResolved(config) {
             base = config.base;
         },
@@ -27,7 +27,7 @@ function staticWorld(): Plugin {
             const call = new RegExp(String.raw`\{\{\s*vite\(\s*"${WORLD_ENTRY}"\s*\)\s*\}\}`);
             if (!call.test(view)) this.error(`${WORLD_VIEW} no longer loads ${WORLD_ENTRY} with vite()`);
             const html = view.replace(call, () => worldTags(bundle, base));
-            if (/\{\{|\{%/.test(html)) this.error(`${WORLD_VIEW} has template syntax the static page can't render`);
+            if (/\{[{%#]/.test(html)) this.error(`${WORLD_VIEW} has template syntax the static page can't render`);
             this.emitFile({ type: 'asset', fileName: 'index.html', source: html });
         },
     };
