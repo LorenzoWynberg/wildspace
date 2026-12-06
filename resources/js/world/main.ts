@@ -1,0 +1,251 @@
+import '@fontsource/fredoka/500.css';
+import '@fontsource/fredoka/600.css';
+import '@fontsource/nunito/500.css';
+import '@fontsource/nunito/700.css';
+import './world.css';
+
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+
+import { animateAnimal, nearestAnimal, pet, populateAnimals, updateAnimals } from './animals';
+import { buildFireflies, releaseBugs, seedBugs, updateBugs } from './bugs';
+import { floatHeart, updateEffects } from './effects';
+import { type Guest, NEIGHBOURS, updateGuests, upsertGuest } from './guests';
+import { bindInput } from './input';
+import { buildLandscape, inPen } from './landscape';
+import { createPlayer, jump, movePlayer } from './player';
+import { animateTrees, growPlants, nearestTree, plantSeed, shakeTree } from './plants';
+import { buildClouds, buildStars, createDaylight, DAY_SECONDS, phaseName } from './sky';
+import { createTargeting } from './targeting';
+import { buildIsland, createRandom, pondDist, wildness } from './terrain';
+import { createToaster, overlay, placeTag } from './ui';
+import type { Stage, Targetable, World } from './world';
+
+const ui = overlay();
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+ui.world.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const fog = new THREE.Fog(0xd7eef5, 90, 190);
+scene.fog = fog;
+const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 500);
+const controls = new OrbitControls(camera, renderer.domElement);
+Object.assign(controls, {
+    enableDamping: true,
+    minDistance: 7,
+    maxDistance: 100,
+    minPolarAngle: 0.35,
+    maxPolarAngle: 1.2,
+    enablePan: false,
+});
+// Left click selects; the right button orbits the camera, the wheel zooms.
+controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+
+// Build order is layout: every pass below draws from the same seeded generator in turn.
+const rand = createRandom(7);
+const { water } = buildIsland(scene);
+const land = buildLandscape(scene, rand);
+const clouds = buildClouds(scene, rand);
+const stage: Stage = { scene, rand, land, entities: new WeakMap<THREE.Object3D, Targetable>() };
+const guests = new Map<string, Guest>();
+for (const neighbour of NEIGHBOURS) upsertGuest({ ...stage, guests }, neighbour);
+const me = createPlayer(scene);
+camera.position.set(me.g.position.x + 6, me.g.position.y + 13, me.g.position.z + 11);
+controls.target.copy(me.g.position).setY(me.g.position.y + 0.6);
+const { animals, dog } = populateAnimals(stage);
+const bugs = seedBugs(stage, land.flowerSpots);
+const fireflies = buildFireflies(stage);
+const stars = buildStars(scene, rand);
+const toaster = createToaster(ui.toast);
+
+const world: World = {
+    ...stage,
+    me,
+    dog,
+    guests,
+    animals,
+    plants: [],
+    bugs,
+    leaves: [],
+    floaters: [],
+    planted: 0,
+    released: 0,
+    elapsed: 0,
+    night: 0,
+    toast: (message) => toaster.show(message),
+};
+
+// ---------- time of day ----------
+const daylight = createDaylight(scene, ui.world, fog);
+let dayT = 0.38;
+let playing = !reduceMotion;
+
+function applyTime(t: number): void {
+    world.night = daylight.apply(t);
+    fireflies.material.opacity = world.night;
+    stars.opacity = world.night * 0.9;
+    ui.phase.textContent = phaseName(t);
+}
+
+function setPlaying(value: boolean): void {
+    playing = value;
+    ui.play.textContent = value ? 'Pause time' : 'Play time';
+    ui.play.setAttribute('aria-pressed', String(value));
+}
+
+ui.time.addEventListener('input', () => {
+    dayT = Number(ui.time.value) / 1000;
+    applyTime(dayT);
+});
+ui.play.addEventListener('click', () => setPlaying(!playing));
+setPlaying(playing);
+applyTime(dayT);
+
+// ---------- actions ----------
+const targeting = createTargeting(world, ui);
+const INTERACT_RADIUS = { animal: 1.9, tree: 2.6 } as const;
+
+function plant(): void {
+    const message = plantSeed(world);
+    if (message) world.toast(message);
+    ui.planted.textContent = String(world.planted);
+}
+
+function release(): void {
+    world.toast(releaseBugs(world));
+    ui.released.textContent = String(world.released);
+}
+
+/** F: pet whoever is at your feet, otherwise shake the tree you're standing under. */
+function interact(): void {
+    const animal = nearestAnimal(world, INTERACT_RADIUS.animal);
+    if (animal) {
+        floatHeart(world, animal.g.position);
+        world.toast(pet(animal));
+        return;
+    }
+    const tree = nearestTree(world, INTERACT_RADIUS.tree);
+    world.toast(tree ? shakeTree(world, tree) : 'Walk up to a tree first');
+}
+
+ui.plant.addEventListener('click', plant);
+ui.bugs.addEventListener('click', release);
+ui.interact.addEventListener('click', interact);
+
+const held = bindInput(renderer.domElement, {
+    plant,
+    releaseBugs: release,
+    interact,
+    jump: () => jump(me),
+    cycleTarget: () => targeting.cycle(),
+    clearTarget: () => targeting.clear(),
+    click(x, y, button) {
+        const entity = targeting.pick(x, y, camera, renderer.domElement);
+        if (!entity) return;
+        if (entity !== targeting.current) targeting.set(entity);
+        if (button === 'right') targeting.engage();
+    },
+});
+
+// ---------- loop ----------
+function resize(): void {
+    const w = ui.world.clientWidth;
+    const h = ui.world.clientHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(ui.world);
+resize();
+
+function zoneAt(x: number, z: number): string {
+    if (inPen(land.pen, x, z, 0.2)) return 'Farm';
+    if (wildness(x, z) > 0.4) return 'Wild Grass';
+    if (pondDist(x, z) < 5) return 'Pond';
+    return 'Meadow';
+}
+const ZONE_GREETINGS: Record<string, string> = {
+    'Wild Grass': 'Wild Grass: tall, golden and quiet',
+    Farm: 'The farm: say hello to the cows and pigs',
+};
+let zone = '';
+
+function updateZone(): void {
+    const next = zoneAt(me.g.position.x, me.g.position.z);
+    if (next === zone) return;
+    // No greeting for the zone you start in.
+    const greeting = ZONE_GREETINGS[next] as string | undefined;
+    if (greeting && zone) world.toast(greeting);
+    zone = next;
+    ui.zone.textContent = next;
+}
+
+function updateInteractButton(): void {
+    const animal = nearestAnimal(world, INTERACT_RADIUS.animal);
+    const tree = animal ? null : nearestTree(world, INTERACT_RADIUS.tree);
+    let label = 'Pet / shake';
+    if (animal) label = animal === dog ? 'Pet Biscuit' : `Pet the ${animal.kind}`;
+    else if (tree) label = 'Shake tree';
+    if (ui.interactLabel.textContent !== label) ui.interactLabel.textContent = label;
+    const ready = Boolean(animal ?? tree);
+    ui.interact.disabled = !ready;
+    ui.interact.classList.toggle('ready', ready);
+}
+
+const timer = new THREE.Timer();
+timer.connect(document);
+const previous = new THREE.Vector3();
+const moved = new THREE.Vector3();
+
+renderer.setAnimationLoop((time: number) => {
+    timer.update(time);
+    const dt = Math.min(timer.getDelta(), 0.05);
+    const now = Date.now();
+    world.elapsed += dt;
+    if (playing) {
+        dayT = (dayT + dt / DAY_SECONDS) % 1;
+        ui.time.value = String(Math.round(dayT * 1000));
+        applyTime(dayT);
+    }
+    water.position.y = Math.sin(world.elapsed * 0.7) * 0.03;
+    clouds.rotation.y += dt * 0.012;
+
+    previous.copy(me.g.position);
+    movePlayer(me, land.solids, held, dt, camera, controls.target);
+    updateAnimals(world, dt);
+    for (const a of animals) animateAnimal(world, a, dt);
+    targeting.update(now);
+    updateEffects(world, dt);
+    updateZone();
+
+    // The camera rides along with you, easing up and down as you climb and jump.
+    moved.copy(me.g.position).sub(previous);
+    camera.position.add(moved);
+    controls.target.add(moved);
+    controls.target.y += (me.g.position.y + 0.6 - controls.target.y) * Math.min(1, dt * 5);
+
+    const rect = renderer.domElement.getBoundingClientRect();
+    updateGuests(world, dt, camera, rect);
+    placeTag(me.tag, me.g.position, 1.55, camera, rect);
+    if (dog.tag) placeTag(dog.tag, dog.g.position, 0.95, camera, rect);
+    updateInteractButton();
+
+    animateTrees(world, dt, camera);
+    updateBugs(world, dt);
+    fireflies.update(world.elapsed);
+    growPlants(world, now);
+    toaster.update(dt);
+    controls.update();
+    renderer.render(scene, camera);
+});
+
+ui.loading.style.opacity = '0';
+setTimeout(() => ui.loading.remove(), 700);

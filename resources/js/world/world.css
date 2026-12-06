@@ -1,0 +1,304 @@
+/* VOICE: warm, gentle, toy-like wonder
+   IDEA: a hand-built diorama of a tiny world, cut out of the earth and set on a pedestal
+   PICTURE: the live 3D island filling the whole screen, with you walking in it
+   COLOUR and TYPE: sky blue, meadow green, sand, soil brown; Fredoka over Nunito
+   LAYOUT: full-bleed scene, glass panels: title top-left, actions and time at the bottom */
+:root {
+    color-scheme: light dark;
+    --glass: light-dark(rgba(255, 255, 255, 0.74), rgba(18, 24, 42, 0.7));
+    --ink: light-dark(#1f2b1c, #eef3ea);
+    --soft: light-dark(#4a5a44, #b9c7b4);
+    --accent: light-dark(#3f7a36, #9fd88f);
+}
+* {
+    box-sizing: border-box;
+    min-width: 0;
+}
+html,
+body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+}
+body {
+    font:
+        16px/1.5 Nunito,
+        system-ui,
+        sans-serif;
+    color: var(--ink);
+    background: #a9dcef;
+}
+#world {
+    position: fixed;
+    inset: 0;
+    background: linear-gradient(#7cc3e6, #d7eef5);
+}
+#world canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: default;
+}
+.panel {
+    position: fixed;
+    background: var(--glass);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-radius: 18px;
+    box-shadow: 0 8px 30px rgba(20, 40, 30, 0.14);
+}
+#intro {
+    top: 20px;
+    left: 20px;
+    padding: 18px 22px;
+    max-width: 360px;
+}
+h1 {
+    margin: 0;
+    font:
+        600 34px/1.05 Fredoka,
+        sans-serif;
+    color: var(--ink);
+}
+#intro p {
+    margin: 6px 0 0;
+    color: var(--soft);
+    font-size: 15px;
+}
+#bar {
+    left: 50%;
+    bottom: 20px;
+    transform: translateX(-50%);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: min(820px, calc(100% - 40px));
+}
+.row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+}
+#bar label {
+    font-weight: 700;
+    font-size: 14px;
+    white-space: nowrap;
+}
+#phase {
+    display: inline-block;
+    min-width: 78px;
+    color: var(--accent);
+}
+input[type='range'] {
+    flex: 1 1 160px;
+    accent-color: #3f7a36;
+    height: 44px;
+}
+button {
+    font:
+        700 15px Nunito,
+        sans-serif;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 12px;
+    background: #3f7a36;
+    color: #fff;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    transition:
+        transform 0.12s,
+        opacity 0.2s;
+}
+button:active {
+    transform: scale(0.96);
+}
+button:disabled {
+    opacity: 0.42;
+    cursor: default;
+}
+button.alt {
+    background: light-dark(#e6efe0, #2c3b2a);
+    color: var(--ink);
+}
+button.ready {
+    box-shadow: 0 0 0 3px #f2c94c;
+}
+kbd {
+    font:
+        700 12px Nunito,
+        sans-serif;
+    background: rgba(255, 255, 255, 0.25);
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    border-radius: 6px;
+    padding: 0 6px;
+    line-height: 18px;
+}
+button.alt kbd {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+}
+button:focus-visible,
+input:focus-visible {
+    outline: 3px solid #f2c94c;
+    outline-offset: 2px;
+}
+.stats {
+    margin-left: auto;
+    font-size: 14px;
+    color: var(--soft);
+    white-space: nowrap;
+}
+.stats b {
+    color: var(--ink);
+}
+#toast {
+    position: fixed;
+    left: 50%;
+    bottom: 150px;
+    transform: translate(-50%, 8px);
+    background: #1f2b1c;
+    color: #fff;
+    font-weight: 700;
+    font-size: 15px;
+    padding: 8px 16px;
+    border-radius: 999px;
+    opacity: 0;
+    transition:
+        opacity 0.25s,
+        transform 0.25s;
+    pointer-events: none;
+    white-space: nowrap;
+}
+#toast.on {
+    opacity: 0.92;
+    transform: translate(-50%, 0);
+}
+.tag {
+    position: fixed;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+    font:
+        700 13px Nunito,
+        sans-serif;
+    color: #1f2b1c;
+    background: rgba(255, 255, 255, 0.9);
+    padding: 2px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+.tag.me {
+    background: #f2c94c;
+}
+#status {
+    top: 20px;
+    right: 20px;
+    padding: 10px 14px;
+}
+#zone {
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--accent);
+    white-space: nowrap;
+}
+#target {
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(280px, calc(100% - 24px));
+    padding: 10px 14px;
+}
+#target[hidden],
+#tBar[hidden] {
+    display: none;
+}
+.trow {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+}
+#tName {
+    font:
+        600 18px Fredoka,
+        sans-serif;
+}
+#tKind {
+    font-size: 13px;
+    color: var(--soft);
+}
+#tBar {
+    height: 10px;
+    border-radius: 5px;
+    background: rgba(0, 0, 0, 0.14);
+    overflow: hidden;
+    margin-top: 6px;
+}
+#tFill {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: #3f9a4f;
+    transition: width 0.25s;
+}
+#tNote {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--accent);
+    min-height: 18px;
+    margin-top: 4px;
+}
+#loading {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font:
+        600 22px Fredoka,
+        sans-serif;
+    color: #1f2b1c;
+    pointer-events: none;
+    transition: opacity 0.6s;
+}
+@media (max-width: 600px) {
+    #target {
+        top: auto;
+        bottom: 232px;
+    }
+    #intro {
+        left: 12px;
+        right: 12px;
+        top: 12px;
+        max-width: none;
+        padding: 12px 14px;
+    }
+    #intro p {
+        font-size: 14px;
+    }
+    h1 {
+        font-size: 26px;
+    }
+    #bar {
+        bottom: 12px;
+        width: calc(100% - 24px);
+    }
+    kbd,
+    .stats {
+        display: none;
+    }
+    #toast {
+        bottom: 190px;
+    }
+    #status {
+        top: auto;
+        bottom: 178px;
+        right: 12px;
+    }
+}
