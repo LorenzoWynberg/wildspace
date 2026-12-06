@@ -16,6 +16,7 @@ pub struct NewGuest {
 #[derive(Serialize)]
 pub struct Registration {
     pub guest: Guest,
+    pub colour: &'static str,
     pub token: String,
 }
 
@@ -27,5 +28,9 @@ pub async fn store(Valid(input): Valid<NewGuest>) -> laravel::Result<Created<Reg
     })
     .await?;
 
-    Ok(Created(Registration { guest, token }))
+    Ok(Created(Registration {
+        colour: guest.colour(),
+        guest,
+        token,
+    }))
 }

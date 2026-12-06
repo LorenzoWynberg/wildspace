@@ -7,7 +7,8 @@ use crate::http::guards::GuestTokens;
 use crate::models::Guest;
 
 /// Echo authorizes with the guest's bearer token, so the endpoint sits outside the `web` group's
-/// session and CSRF, behind the same guard as the API.
+/// session and CSRF, behind the same guard as the API. `routing.channels()` always mounts it in
+/// the `web` group, so the channels are routed here instead.
 pub fn routes(route: &mut Router) {
     let mut channel = Channels::default();
     channel.presence("world", world);

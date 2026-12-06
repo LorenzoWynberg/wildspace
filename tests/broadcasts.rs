@@ -44,6 +44,18 @@ async fn planting_broadcasts_the_snapshot_to_everyone_else_in_the_world(app: App
             && event.socket.as_deref() == Some("123.456")
             && !event.queued
     });
+
+    app.post("/api/plants")
+        .token(&token)
+        .header("x-socket-id", "not-a-socket")
+        .json(json!({ "species": "flower", "x": -1.0, "z": -1.0 }))
+        .await
+        .assert_created();
+
+    broadcasts.assert_broadcasted_times::<PlantPlanted>(2);
+    broadcasts.assert_broadcasted_where::<PlantPlanted>(|event| {
+        event.payload["plant"]["x"] == -1.0 && event.socket.is_none()
+    });
 }
 
 #[laravel::test]
@@ -70,9 +82,7 @@ async fn watering_broadcasts_the_watered_snapshot(app: Application) {
     broadcasts.assert_broadcasted_times::<PlantPlanted>(1);
     broadcasts.assert_broadcasted_times::<PlantWatered>(1);
     broadcasts.assert_broadcasted_where::<PlantWatered>(|event| {
-        event.channels == ["presence-world"]
-            && event.payload["plant"]["id"] == id
-            && event.payload == json!({ "plant": plant })
+        event.channels == ["presence-world"] && event.payload == json!({ "plant": plant })
     });
 }
 
