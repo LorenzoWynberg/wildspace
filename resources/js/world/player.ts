@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 
-import { type Critter, makeCritter } from './critter';
+import { type Action, type Critter, type Gesture, makeCritter } from './critter';
 import { type Solid, walkable } from './landscape';
 import { heightAt } from './terrain';
+
+/** Seconds a gesture shows for before you go back to walking or standing. */
+const GESTURE_SECONDS = 0.6;
 
 export interface Player extends Critter {
     vy: number;
@@ -10,12 +13,32 @@ export interface Player extends Critter {
     jump: number;
     walk: number;
     squash: number;
+    moving: boolean;
+    /** The last thing you did, and when (in world seconds). */
+    gesture: { action: Gesture; at: number } | null;
 }
 
-const SPAWN = { x: 0, z: 2 } as const;
+/** Where you are and what you are doing: the state other players mirror. */
+export interface Motion {
+    x: number;
+    z: number;
+    /** Facing, in radians about the vertical. */
+    ry: number;
+    action: Action;
+}
+
+export const SPAWN = { x: 0, z: 2 } as const;
 
 export function createPlayer(scene: THREE.Scene): Player {
-    const me: Player = { ...makeCritter(scene, 0x8fd0a0, 'You', true), vy: 0, jump: 0, walk: 0, squash: 0 };
+    const me: Player = {
+        ...makeCritter(scene, 0x8fd0a0, 'You', true),
+        vy: 0,
+        jump: 0,
+        walk: 0,
+        squash: 0,
+        moving: false,
+        gesture: null,
+    };
     me.g.position.set(SPAWN.x, heightAt(SPAWN.x, SPAWN.z), SPAWN.z);
     me.g.rotation.y = Math.atan2(-6, -11);
     return me;
@@ -23,6 +46,12 @@ export function createPlayer(scene: THREE.Scene): Player {
 
 export const facing = (me: Player): THREE.Vector3 =>
     new THREE.Vector3(Math.sin(me.g.rotation.y), 0, Math.cos(me.g.rotation.y));
+
+export function motionOf(me: Player, elapsed: number): Motion {
+    const { x, z } = me.g.position;
+    const gesture = me.gesture && elapsed - me.gesture.at < GESTURE_SECONDS ? me.gesture.action : null;
+    return { x, z, ry: me.g.rotation.y, action: gesture ?? (me.moving ? 'walk' : 'idle') };
+}
 
 export function jump(me: Player): void {
     if (me.jump !== 0) return;
@@ -58,6 +87,7 @@ export function movePlayer(
 
     const p = me.g.position;
     const moving = dir.lengthSq() > 0;
+    me.moving = moving;
     if (moving) {
         dir.normalize();
         const nx = p.x + dir.x * speed * dt;

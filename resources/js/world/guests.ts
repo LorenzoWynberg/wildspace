@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
-import { type Critter, makeCritter } from './critter';
+import { type Action, type Critter, makeCritter } from './critter';
+import { SPAWN } from './player';
 import { heightAt, pondDist } from './terrain';
 import { placeTag } from './ui';
 import { type Stage, turnTo, type World } from './world';
@@ -9,9 +10,13 @@ export interface GuestState {
     id: string;
     name: string;
     color: number;
-    x: number;
-    z: number;
-    /** Wanders the valley on its own. A guest driven from outside walks to each new position instead. */
+    /** Where the guest is. A guest whose position isn't known yet arrives near the spawn point. */
+    x?: number;
+    z?: number;
+    /** Facing, in radians about the vertical. */
+    ry?: number;
+    action?: Action;
+    /** Wanders the valley on its own. A guest driven from outside moves to each new position instead. */
     wanders?: boolean;
 }
 
@@ -26,9 +31,21 @@ export interface Guest extends Critter {
     /** Counts down while the guest hops to say hello. */
     greet: number;
     greeted: boolean;
+    /** Where a guest driven from outside is facing, and what it is doing. */
+    heading: number | null;
+    action: Action;
+    squash: number;
 }
 
-/** Until the world is shared, these neighbours keep you company. */
+/**
+ * How long a guest driven from outside takes to cover each step it is sent: a little longer than
+ * the gap between updates, so it is still moving when the next one arrives and never stutters.
+ */
+const STEP_SECONDS = 0.14;
+/** Past this, a guest driven from outside jumps to its position rather than racing across the valley. */
+const TELEPORT_DISTANCE = 8;
+
+/** In solo play (offline, or until the shared world answers) these neighbours keep you company. */
 export const NEIGHBOURS: GuestState[] = (
     [
         ['Moss', 0xf0a35e],
@@ -53,16 +70,20 @@ export const NEIGHBOURS: GuestState[] = (
 export function upsertGuest(world: Stage & Pick<World, 'guests'>, state: GuestState): Guest {
     const existing = world.guests.get(state.id);
     if (existing) {
-        existing.name = state.name;
-        existing.tag.textContent = state.name;
-        if (!existing.wanders) {
-            existing.target = new THREE.Vector3(state.x, 0, state.z);
-            existing.wait = 0;
+        if (existing.name !== state.name) {
+            existing.name = state.name;
+            existing.tag.textContent = state.name;
         }
+        if (!existing.wanders) steerGuest(existing, state);
         return existing;
     }
     const critter = makeCritter(world.scene, state.color, state.name, false);
-    critter.g.position.set(state.x, heightAt(state.x, state.z), state.z);
+    critter.tag.classList.add('guest');
+    critter.tag.style.setProperty('--dot', `#${state.color.toString(16).padStart(6, '0')}`);
+    const x = state.x ?? SPAWN.x + (world.rand() - 0.5) * 3;
+    const z = state.z ?? SPAWN.z + (world.rand() - 0.5) * 3;
+    critter.g.position.set(x, heightAt(x, z), z);
+    if (state.ry !== undefined) critter.g.rotation.y = state.ry;
     const guest: Guest = {
         ...critter,
         type: 'guest',
@@ -74,6 +95,9 @@ export function upsertGuest(world: Stage & Pick<World, 'guests'>, state: GuestSt
         speed: 1.4 + world.rand() * 0.6,
         greet: 0,
         greeted: false,
+        heading: state.ry ?? null,
+        action: state.action ?? 'idle',
+        squash: 0,
     };
     world.entities.set(guest.g, guest);
     world.guests.set(guest.id, guest);
@@ -84,8 +108,53 @@ export function removeGuest(world: Pick<World, 'scene' | 'guests'>, id: string):
     const guest = world.guests.get(id);
     if (!guest) return;
     world.scene.remove(guest.g);
+    guest.body.material.dispose();
     guest.tag.remove();
     world.guests.delete(id);
+}
+
+/** Points a guest driven from outside at its new position, and plays any gesture it just made. */
+export function steerGuest(guest: Guest, state: Pick<GuestState, 'x' | 'z' | 'ry' | 'action'>): void {
+    if (state.x !== undefined && state.z !== undefined) {
+        const p = guest.g.position;
+        const d = Math.hypot(state.x - p.x, state.z - p.z);
+        guest.target = new THREE.Vector3(state.x, 0, state.z);
+        guest.speed = Math.max(1.5, d / STEP_SECONDS);
+    }
+    if (state.ry !== undefined) guest.heading = state.ry;
+    if (!state.action || state.action === guest.action) return;
+    guest.action = state.action;
+    if (state.action === 'wave' || state.action === 'pet') guest.greet = 0.6;
+    else if (state.action === 'plant') guest.squash = 0.25;
+}
+
+/** A guest driven from outside: glide to where it was last seen, facing the way it faces. */
+function followRemote(o: Guest, dt: number, t: number): void {
+    const p = o.g.position;
+    let moving = false;
+    if (o.target) {
+        const dx = o.target.x - p.x;
+        const dz = o.target.z - p.z;
+        const d = Math.hypot(dx, dz);
+        const stepLength = o.speed * dt;
+        if (d > TELEPORT_DISTANCE || d <= stepLength) {
+            p.x = o.target.x;
+            p.z = o.target.z;
+            o.target = null;
+        } else {
+            p.x += (dx / d) * stepLength;
+            p.z += (dz / d) * stepLength;
+            moving = true;
+        }
+    }
+    if (o.heading !== null) turnTo(o.g, o.heading, Math.min(1, dt * 12));
+    o.greet = Math.max(0, o.greet - dt);
+    o.squash = Math.max(0, o.squash - dt * 2);
+    if (o.greet > 0) o.bob.position.y = Math.abs(Math.sin(o.greet * 15)) * 0.35;
+    else if (moving || o.action === 'walk') o.bob.position.y = Math.abs(Math.sin(t * 11)) * 0.16;
+    else o.bob.position.y = 0;
+    const sq = o.squash;
+    o.bob.scale.set(1 + sq * 0.5, 1 - sq * 0.6, 1 + sq * 0.5);
 }
 
 function pickWanderTarget(world: World, guest: Guest): THREE.Vector3 {
@@ -100,55 +169,58 @@ function pickWanderTarget(world: World, guest: Guest): THREE.Vector3 {
 const step = new THREE.Vector3();
 
 export function updateGuests(world: World, dt: number, camera: THREE.Camera, rect: DOMRect): void {
-    const mp = world.me.g.position;
-    const t = world.elapsed;
     for (const o of world.guests.values()) {
+        if (o.wanders) wander(world, o, dt);
+        else followRemote(o, dt, world.elapsed);
         const p = o.g.position;
-        const dMe = p.distanceTo(mp);
-        if (dMe < 2.6) {
-            // Wandering guests stop and turn to face you when you walk up, and say hi each time you approach.
-            // A guest driven from outside keeps walking to where it was told to be.
-            if (o.wanders) {
-                o.wait = Math.max(o.wait, 1);
-                o.target = null;
-            }
-            turnTo(o.g, Math.atan2(mp.x - p.x, mp.z - p.z), Math.min(1, dt * 6));
-            if (!o.greeted) {
-                o.greeted = true;
-                o.greet = 0.6;
-                world.toast(`${o.name} says hi`);
-            }
-        } else if (dMe > 5) o.greeted = false;
-        o.greet = Math.max(0, o.greet - dt);
-
-        if (!o.target && o.wait <= 0 && o.wanders) o.target = pickWanderTarget(world, o);
-        if (o.wait > 0 || !o.target) {
-            o.wait -= dt;
-            o.bob.position.y =
-                o.greet > 0 ? Math.abs(Math.sin(o.greet * 15)) * 0.35 : Math.sin(t * 2 + o.speed * 9) * 0.015 + 0.015;
-        } else {
-            const d = step.copy(o.target).sub(p).setY(0);
-            const len = d.length();
-            if (len < 0.2) {
-                o.target = null;
-                if (o.wanders) o.wait = 1.5 + world.rand() * 5;
-            } else {
-                d.normalize();
-                const nx = p.x + d.x * o.speed * dt;
-                const nz = p.z + d.z * o.speed * dt;
-                if (heightAt(nx, nz) < 0.35) {
-                    o.target = null;
-                    o.wait = 0.5;
-                } else {
-                    p.x = nx;
-                    p.z = nz;
-                    turnTo(o.g, Math.atan2(d.x, d.z), Math.min(1, dt * 8));
-                    o.bob.position.y = Math.abs(Math.sin(t * 9 + o.speed * 5)) * 0.16;
-                }
-            }
-        }
         p.y = heightAt(p.x, p.z);
         placeTag(o.tag, p, 1.45, camera, rect);
         o.tag.style.opacity = String(1 - world.night * 0.35);
     }
+}
+
+/** A neighbour of the solo valley: stroll about, and stop to say hi when you walk up. */
+function wander(world: World, o: Guest, dt: number): void {
+    const mp = world.me.g.position;
+    const t = world.elapsed;
+    const p = o.g.position;
+    const dMe = p.distanceTo(mp);
+    if (dMe < 2.6) {
+        o.wait = Math.max(o.wait, 1);
+        o.target = null;
+        turnTo(o.g, Math.atan2(mp.x - p.x, mp.z - p.z), Math.min(1, dt * 6));
+        if (!o.greeted) {
+            o.greeted = true;
+            o.greet = 0.6;
+            world.toast(`${o.name} says hi`);
+        }
+    } else if (dMe > 5) o.greeted = false;
+    o.greet = Math.max(0, o.greet - dt);
+
+    if (!o.target && o.wait <= 0) o.target = pickWanderTarget(world, o);
+    if (o.wait > 0 || !o.target) {
+        o.wait -= dt;
+        o.bob.position.y =
+            o.greet > 0 ? Math.abs(Math.sin(o.greet * 15)) * 0.35 : Math.sin(t * 2 + o.speed * 9) * 0.015 + 0.015;
+        return;
+    }
+    const d = step.copy(o.target).sub(p).setY(0);
+    const len = d.length();
+    if (len < 0.2) {
+        o.target = null;
+        o.wait = 1.5 + world.rand() * 5;
+        return;
+    }
+    d.normalize();
+    const nx = p.x + d.x * o.speed * dt;
+    const nz = p.z + d.z * o.speed * dt;
+    if (heightAt(nx, nz) < 0.35) {
+        o.target = null;
+        o.wait = 0.5;
+        return;
+    }
+    p.x = nx;
+    p.z = nz;
+    turnTo(o.g, Math.atan2(d.x, d.z), Math.min(1, dt * 8));
+    o.bob.position.y = Math.abs(Math.sin(t * 9 + o.speed * 5)) * 0.16;
 }

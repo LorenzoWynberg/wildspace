@@ -18,7 +18,7 @@ import { animateTrees, growPlants, nearestTree, plantSeed, shakeTree } from './p
 import { buildClouds, buildStars, createDaylight, DAY_SECONDS, phaseName } from './sky';
 import { createTargeting } from './targeting';
 import { buildIsland, createRandom } from './terrain';
-import { createToaster, overlay, placeTag } from './ui';
+import { createBadge, createToaster, overlay, placeTag } from './ui';
 import type { Stage, Targetable, World } from './world';
 
 const ui = overlay();
@@ -56,6 +56,7 @@ const land = buildLandscape(scene, rand);
 const clouds = buildClouds(scene, rand);
 const stage: Stage = { scene, rand, land, entities: new WeakMap<THREE.Object3D, Targetable>() };
 const guests = new Map<string, Guest>();
+// Solo play until the shared world answers: then real players take the neighbours' places.
 for (const neighbour of NEIGHBOURS) upsertGuest({ ...stage, guests }, neighbour);
 const me = createPlayer(scene);
 camera.position.set(me.g.position.x + 6, me.g.position.y + 13, me.g.position.z + 11);
@@ -76,11 +77,13 @@ const world: World = {
     bugs,
     leaves: [],
     floaters: [],
+    drops: [],
     planted: 0,
     released: 0,
     elapsed: 0,
     night: 0,
     toast: (message) => toaster.show(message),
+    share: null,
 };
 
 // ---------- time of day ----------
@@ -129,6 +132,7 @@ function release(): void {
 function interact(): void {
     const animal = nearestAnimal(world, INTERACT_RADIUS.animal);
     if (animal) {
+        me.gesture = { action: 'pet', at: world.elapsed };
         world.toast(pet(world, animal));
         return;
     }
@@ -246,3 +250,10 @@ renderer.setAnimationLoop((time: number) => {
 
 ui.loading.style.opacity = '0';
 setTimeout(() => ui.loading.remove(), 700);
+
+// The valley is playable before the server answers: the shared world joins in the background.
+const badge = createBadge(ui.net);
+import('./net/sync').then(
+    ({ joinSharedWorld }) => joinSharedWorld(world, badge),
+    () => badge.set('offline'),
+);

@@ -65,8 +65,49 @@ export function dropLeaves(world: World, tree: Tree): void {
     }
 }
 
+const dropMaterial = new THREE.MeshStandardMaterial({
+    color: 0x7cc7f0,
+    roughness: 0.15,
+    transparent: true,
+    opacity: 0.85,
+});
+
+/** A short shower over a plant you water, falling from just above your head height. */
+export function sprinkle(world: World, position: THREE.Vector3): void {
+    for (let k = 0; k < 14; k++) {
+        const drop = new THREE.Mesh(G.small, dropMaterial);
+        drop.scale.set(0.035, 0.06, 0.035);
+        const a = world.rand() * Math.PI * 2;
+        const r = world.rand() * 0.35;
+        drop.position.set(
+            position.x + Math.cos(a) * r,
+            position.y + 1.1 + world.rand() * 0.5,
+            position.z + Math.sin(a) * r,
+        );
+        world.scene.add(drop);
+        // Staggered starts, so it rains for a moment rather than landing all at once.
+        world.drops.push({ m: drop, vy: 0, delay: world.rand() * 0.45 });
+    }
+}
+
 export function updateEffects(world: World, dt: number): void {
     const t = world.elapsed;
+    for (let i = world.drops.length - 1; i >= 0; i--) {
+        const drop = world.drops[i];
+        if (drop.delay > 0) {
+            drop.delay -= dt;
+            drop.m.visible = false;
+            continue;
+        }
+        drop.m.visible = true;
+        drop.vy -= 9 * dt;
+        const p = drop.m.position;
+        p.y += drop.vy * dt;
+        if (p.y <= heightAt(p.x, p.z)) {
+            world.scene.remove(drop.m);
+            world.drops.splice(i, 1);
+        }
+    }
     for (let i = world.floaters.length - 1; i >= 0; i--) {
         const f = world.floaters[i];
         f.life -= dt;

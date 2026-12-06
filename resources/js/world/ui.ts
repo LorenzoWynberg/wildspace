@@ -12,6 +12,7 @@ export function overlay() {
         world: byId('world', HTMLDivElement),
         loading: byId('loading', HTMLDivElement),
         toast: byId('toast', HTMLDivElement),
+        net: byId('net', HTMLDivElement),
         zone: byId('zone', HTMLSpanElement),
         target: byId('target', HTMLElement),
         targetName: byId('tName', HTMLSpanElement),
@@ -52,6 +53,40 @@ export function createToaster(element: HTMLElement): Toaster {
             if (remaining <= 0) element.classList.remove('on');
         },
     };
+}
+
+/** How the valley is connected to everyone else's. */
+export type Connection = 'connecting' | 'connected' | 'reconnecting' | 'offline';
+
+const CONNECTION_TEXT: Record<Connection, string> = {
+    connecting: 'Connecting to the shared world…',
+    connected: 'In the shared world',
+    reconnecting: 'Reconnecting…',
+    offline: 'Offline: playing solo',
+};
+/** How long "connected" shows before the badge steps out of the way. */
+const CONNECTED_SECONDS = 1.6;
+
+export interface Badge {
+    set(state: Connection): void;
+}
+
+/** The connection pill: says how connected you are, and gets out of the way once you are. */
+export function createBadge(element: HTMLElement): Badge {
+    const text = element.querySelector('span') ?? element;
+    let hide: ReturnType<typeof setTimeout> | undefined;
+    const badge: Badge = {
+        set(state) {
+            if (element.dataset.state === state) return;
+            element.dataset.state = state;
+            text.textContent = CONNECTION_TEXT[state];
+            element.classList.remove('gone');
+            clearTimeout(hide);
+            if (state === 'connected') hide = setTimeout(() => element.classList.add('gone'), CONNECTED_SECONDS * 1000);
+        },
+    };
+    badge.set('connecting');
+    return badge;
 }
 
 /** A floating name label that follows a character around the screen. */

@@ -197,6 +197,69 @@ input:focus-visible {
 .tag.me {
     background: #f2c94c;
 }
+/* Other guests wear their critter's colour beside their name. */
+.tag.guest::before {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 5px;
+    border-radius: 50%;
+    background: var(--dot);
+    box-shadow: inset 0 0 0 1px rgba(31, 43, 28, 0.25);
+    vertical-align: 1px;
+}
+#net {
+    top: 70px;
+    right: 20px;
+    padding: 7px 14px 7px 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--soft);
+    white-space: nowrap;
+    transition:
+        opacity 0.5s,
+        transform 0.5s;
+}
+#net:not([data-state]) {
+    display: none;
+}
+#net.gone {
+    opacity: 0;
+    transform: translateY(-6px);
+    pointer-events: none;
+}
+#net i {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #e0a43a;
+    box-shadow: 0 0 0 3px rgba(224, 164, 58, 0.22);
+    animation: breathe 1.6s ease-in-out infinite;
+}
+#net[data-state='connected'] i {
+    background: #3f9a4f;
+    box-shadow: 0 0 0 3px rgba(63, 154, 79, 0.22);
+    animation: none;
+}
+#net[data-state='offline'] i {
+    background: #a39d92;
+    box-shadow: 0 0 0 3px rgba(163, 157, 146, 0.25);
+    animation: none;
+}
+@keyframes breathe {
+    50% {
+        opacity: 0.35;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    #net i {
+        animation: none;
+    }
+}
 #status {
     top: 20px;
     right: 20px;
@@ -300,5 +363,11 @@ input:focus-visible {
         top: auto;
         bottom: 178px;
         right: 12px;
+    }
+    #net {
+        top: auto;
+        bottom: 178px;
+        right: auto;
+        left: 12px;
     }
 }
