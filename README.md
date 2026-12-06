@@ -19,18 +19,17 @@ A shared little 3D world that people tend together, in the browser.
 The live, editable plan is also kept as a doc:
 [Wildspace — game plan](https://claude.ai/artifact/ReVsDwPnpFaoFQiYVTX2gG).
 
-## Prototype
+## The world client
 
-`prototype/index.html` is a single-file Three.js look-and-feel prototype.
-It loads Three.js from a CDN; serve the folder and open it:
+The valley is a Three.js client in `resources/js/world/`, built by Vite as its
+own entry and served by the app at `/`. Run it with the app:
 
 ```sh
-cd prototype && python3 -m http.server 8765
-# open http://localhost:8765
+npm ci
+npm run dev
+# open http://localhost:8000
 ```
 
-Controls: W/S walk, A/D turn, Q/E strafe, Space jump, left-click targets,
-right-click interacts, F interacts, 1 plants, 2 releases bugs.
-
-The prototype predates the v1 scope cut and still has combat, hearts, wolves
-and a lion. Those go before v1 ships.
+Controls: W/S walk, A/D turn, Q/E strafe, Space jump, left-click selects,
+right-click pets or waves, Tab cycles what's nearby, Esc clears, F pets or
+shakes a tree, 1 plants, 2 releases bugs.
