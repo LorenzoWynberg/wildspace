@@ -8,7 +8,13 @@ export interface Critter {
     g: THREE.Group;
     /** Child of `g` that hops and squashes, so animation never fights movement. */
     bob: THREE.Group;
+    body: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
     tag: HTMLDivElement;
+}
+
+/** Recolours a critter's body, as when the shared world hands you your colour. */
+export function paint(critter: Critter, color: THREE.ColorRepresentation): void {
+    critter.body.material.color.set(color);
 }
 
 const bodyGeometry = new THREE.SphereGeometry(0.42, 24, 18);
@@ -59,5 +65,5 @@ export function makeCritter(
         bob.add(leaf);
     }
     scene.add(g);
-    return { g, bob, tag: createTag(name, isPlayer) };
+    return { g, bob, body, tag: createTag(name, isPlayer) };
 }

@@ -2,13 +2,14 @@ import * as THREE from 'three';
 
 import { pet } from './animals';
 import { facing } from './player';
-import { describePlant, growth } from './plants';
+import { describePlant, growth, waterPlant } from './plants';
 import { heightAt } from './terrain';
 import type { Overlay } from './ui';
 import { flatDistance, type Targetable, type World } from './world';
 
-/** How close you need to be to pet an animal or wave at a guest. */
-const REACH = { animal: 2.2, guest: 5 } as const;
+/** How close you need to be to pet an animal, wave at a guest or water a plant. */
+const REACH = { animal: 2.2, guest: 5, plant: 2.6 } as const;
+const TOO_FAR = { animal: 'Walk closer to pet', guest: 'Walk closer to wave', plant: 'Walk closer to water' } as const;
 const RING_COLOUR = { animal: 0xf2d14c, guest: 0x5ad16a, plant: 0xf28fb0 } as const;
 /** How far Tab looks for something to select. */
 const TAB_RANGE = 25;
@@ -20,7 +21,7 @@ export interface Targeting {
     clear(): void;
     /** Tab: the next nearby animal, guest or plant, favouring whatever is in front of you. */
     cycle(): void;
-    /** Right-click: pet the animal, wave at the guest or look closely at the plant. */
+    /** Right-click: pet the animal, wave at the guest or water the plant. */
     engage(): void;
     /** The entity under a screen point, if any. */
     pick(clientX: number, clientY: number, camera: THREE.Camera, canvas: HTMLCanvasElement): Targetable | null;
@@ -111,20 +112,25 @@ export function createTargeting(world: World, ui: Overlay): Targeting {
     function engage(): void {
         const t = current;
         if (!t) return;
-        if (t.type === 'plant') {
-            world.toast(describePlant(t, Date.now()).note);
-            return;
-        }
         const d = flatDistance(t.g.position, world.me.g.position);
         if (d >= REACH[t.type]) {
             world.toast('Too far away');
             return;
         }
-        if (t.type === 'guest') {
-            t.greet = 0.6;
-            t.wait = Math.max(t.wait, 1.5);
-            world.toast(`${t.name} waves back`);
-        } else world.toast(pet(world, t));
+        if (t.type === 'plant') {
+            world.toast(waterPlant(world, t));
+        } else if (t.type === 'guest') {
+            world.me.gesture = { action: 'wave', at: world.elapsed };
+            // A neighbour of the solo valley waves back; a real player answers for themselves.
+            if (t.wanders) {
+                t.greet = 0.6;
+                t.wait = Math.max(t.wait, 1.5);
+                world.toast(`${t.name} waves back`);
+            } else world.toast(`You wave at ${t.name}`);
+        } else {
+            world.me.gesture = { action: 'pet', at: world.elapsed };
+            world.toast(pet(world, t));
+        }
     }
 
     function pick(
@@ -156,11 +162,13 @@ export function createTargeting(world: World, ui: Overlay): Targeting {
         ring.material.opacity = 0.65 + Math.sin(world.elapsed * 5) * 0.25;
         let note = '';
         if (t.type === 'plant') {
+            // A plant grows while you watch it, so its name moves on with its stage.
+            const about = describePlant(t, now);
+            if (ui.targetName.textContent !== about.name) ui.targetName.textContent = about.name;
             ui.targetFill.style.width = `${Math.round(growth(t, now) * 100)}%`;
-            note = describePlant(t, now).note;
-        } else if (flatDistance(p, world.me.g.position) >= REACH[t.type]) {
-            note = t.type === 'guest' ? 'Walk closer to wave' : 'Walk closer to pet';
+            note = about.note;
         }
+        if (flatDistance(p, world.me.g.position) >= REACH[t.type]) note = TOO_FAR[t.type];
         if (ui.targetNote.textContent !== note) ui.targetNote.textContent = note;
     }
 
