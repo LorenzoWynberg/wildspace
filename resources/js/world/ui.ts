@@ -54,6 +54,49 @@ export function createToaster(element: HTMLElement): Toaster {
     };
 }
 
+/** How the valley is connected to everyone else's. */
+export type Connection = 'connecting' | 'connected' | 'reconnecting' | 'offline';
+
+const CONNECTION_TEXT: Record<Connection, string> = {
+    connecting: 'Connecting to the shared world…',
+    connected: 'In the shared world',
+    reconnecting: 'Reconnecting…',
+    offline: 'Offline: playing solo',
+};
+/** How long "connected" shows before the badge steps out of the way. */
+const CONNECTED_SECONDS = 1.6;
+
+export interface Badge {
+    set(state: Connection): void;
+}
+
+/** A small pill that says how connected you are, and gets out of the way once you are. */
+export function createBadge(): Badge {
+    const element = document.createElement('div');
+    element.id = 'net';
+    element.className = 'panel';
+    element.setAttribute('role', 'status');
+    element.setAttribute('aria-live', 'polite');
+    const dot = document.createElement('i');
+    dot.setAttribute('aria-hidden', 'true');
+    const text = document.createElement('span');
+    element.append(dot, text);
+    document.body.appendChild(element);
+    let hide: ReturnType<typeof setTimeout> | undefined;
+    const badge: Badge = {
+        set(state) {
+            if (element.dataset.state === state) return;
+            element.dataset.state = state;
+            text.textContent = CONNECTION_TEXT[state];
+            element.classList.remove('gone');
+            clearTimeout(hide);
+            if (state === 'connected') hide = setTimeout(() => element.classList.add('gone'), CONNECTED_SECONDS * 1000);
+        },
+    };
+    badge.set('connecting');
+    return badge;
+}
+
 /** A floating name label that follows a character around the screen. */
 export function createTag(name: string, isPlayer = false): HTMLDivElement {
     const tag = document.createElement('div');
