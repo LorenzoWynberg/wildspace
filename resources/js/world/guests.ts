@@ -6,6 +6,7 @@ import {
     animate,
     type Critter,
     disposeCritter,
+    hop,
     isGesture,
     type Locomotion,
     makeCritter,
@@ -134,7 +135,7 @@ export function steerGuest(guest: Guest, state: Pick<GuestState, 'x' | 'z' | 'ry
     guest.action = state.action;
     if (isGesture(state.action)) act(guest, state.action);
     else guest.cue = null;
-    // The stand-in has no clips, so it hops or squashes to show the gesture instead.
+    // The stand-in has no clips, so it hops to show a greeting; a squash shows on either body.
     if (state.action === 'wave' || state.action === 'pet') guest.greet = 0.6;
     else if (state.action === 'plant' || state.action === 'water') guest.squash = 0.25;
 }
@@ -164,10 +165,8 @@ function followRemote(o: Guest, dt: number, t: number): void {
     animate(o, gait, dt);
     o.greet = Math.max(0, o.greet - dt);
     o.squash = Math.max(0, o.squash - dt * 2);
-    if (o.rig) o.bob.position.y = 0;
-    else if (o.greet > 0) o.bob.position.y = Math.abs(Math.sin(o.greet * 15)) * 0.35;
-    else if (moving || o.action === 'walk') o.bob.position.y = Math.abs(Math.sin(t * 11)) * 0.16;
-    else o.bob.position.y = 0;
+    if (o.greet > 0) hop(o, Math.abs(Math.sin(o.greet * 15)) * 0.35);
+    else hop(o, moving || o.action === 'walk' ? Math.abs(Math.sin(t * 11)) * 0.16 : 0);
     const sq = o.squash;
     o.bob.scale.set(1 + sq * 0.5, 1 - sq * 0.6, 1 + sq * 0.5);
 }
@@ -217,10 +216,7 @@ function wander(world: World, o: Guest, dt: number): void {
     if (o.wait > 0 || !o.target) {
         o.wait -= dt;
         animate(o, 'idle', dt);
-        if (o.rig) o.bob.position.y = 0;
-        else
-            o.bob.position.y =
-                o.greet > 0 ? Math.abs(Math.sin(o.greet * 15)) * 0.35 : Math.sin(t * 2 + o.speed * 9) * 0.015 + 0.015;
+        hop(o, o.greet > 0 ? Math.abs(Math.sin(o.greet * 15)) * 0.35 : Math.sin(t * 2 + o.speed * 9) * 0.015 + 0.015);
         return;
     }
     const d = step.copy(o.target).sub(p).setY(0);
@@ -246,5 +242,5 @@ function wander(world: World, o: Guest, dt: number): void {
     // Setting off cuts a gesture short.
     o.cue = null;
     animate(o, 'walk', dt);
-    o.bob.position.y = o.rig ? 0 : Math.abs(Math.sin(t * 9 + o.speed * 5)) * 0.16;
+    hop(o, Math.abs(Math.sin(t * 9 + o.speed * 5)) * 0.16);
 }

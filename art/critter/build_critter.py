@@ -34,9 +34,72 @@ FPS = 24
 
 # ---------------------------------------------------------------- look
 
-BODY_RADIUS = 0.42
-BODY_CENTER = 0.40
-BODY_SQUASH = 0.92
+# A chibi: a big round head carrying the hat, over a small rounded body. Each is an ellipsoid, (centre z,
+# half-widths x and y, half-height, taper toward its top), and the body's skin is one smooth surface over both,
+# pinched in at the neck, so the join never shows a seam.
+BODY = (0.22, 0.27, 0.25, 0.22, 0.15)
+HEAD = (0.66, 0.35, 0.33, 0.31, 0.0)
+NECK = 0.04
+TOP = HEAD[0] + HEAD[3]
+EYES, CHEEKS = 0.63, 0.555
+
+
+def lobe(z, x_or_y, blob):
+    centre, rx, ry, rz, taper = blob
+    h = (z - centre) / rz
+    if abs(h) >= 1:
+        return 0.0
+    return (rx, ry)[x_or_y] * (1 - taper * (h + 1) / 2) * math.sqrt(1 - h * h)
+
+
+def girth(z, x_or_y=0):
+    """The skin's half-width at height z: the wider of body and head, blended smoothly through the neck."""
+    a, b = lobe(z, x_or_y, BODY), lobe(z, x_or_y, HEAD)
+    h = min(max(0.5 + 0.5 * (a - b) / NECK, 0), 1)
+    return b + (a - b) * h + NECK * h * (1 - h) if a and b else max(a, b)
+
+
+def inside(p):
+    rx, ry = girth(p.z, 0), girth(p.z, 1)
+    return rx > 0 and (p.x / rx) ** 2 + (p.y / ry) ** 2 <= 1
+
+
+def surface(x, y_front, z):
+    """The point on the skin at height z and offset x, straight in front (negative y) or behind."""
+    rx, ry = girth(z, 0), girth(z, 1)
+    y = ry * math.sqrt(max(1 - (x / rx) ** 2, 0))
+    return Vector((x, -y if y_front else y, z))
+
+
+def side_surface(z, y=0.0):
+    """How far out the skin's side is at height z."""
+    rx, ry = girth(z, 0), girth(z, 1)
+    return rx * math.sqrt(max(1 - (y / ry) ** 2, 0))
+
+
+def skin(bm, segments=28, rings=26):
+    """The head and body as one surface of revolution, denser toward the poles where it curves fastest."""
+    bottom = BODY[0] - BODY[3]
+    loops = []
+    for i in range(1, rings):
+        z = bottom + (TOP - bottom) * (1 - math.cos(math.pi * i / rings)) / 2
+        rx, ry = girth(z, 0), girth(z, 1)
+        loops.append(
+            [
+                bm.verts.new((rx * math.cos(a), ry * math.sin(a), z))
+                for a in (2 * math.pi * j / segments for j in range(segments))
+            ]
+        )
+    south, north = bm.verts.new((0, 0, bottom)), bm.verts.new((0, 0, TOP))
+    for lo, hi in zip(loops, loops[1:]):
+        for j in range(segments):
+            k = (j + 1) % segments
+            bm.faces.new((lo[j], lo[k], hi[k], hi[j]))
+    for j in range(segments):
+        k = (j + 1) % segments
+        bm.faces.new((south, loops[0][k], loops[0][j]))
+        bm.faces.new((north, loops[-1][j], loops[-1][k]))
+    return [v for loop in loops for v in loop] + [south, north]
 
 
 def linear(hex_colour):
@@ -64,20 +127,27 @@ MATERIALS = {
 
 # Head position and length of each kept bone, left side only; the right mirrors it. Directions and rolls stay
 # the library's, which is what lets its rotations transfer.
+_pelvis, _s1, _s2, _s3, _neck, _head = 0.12, 0.17, 0.22, 0.28, 0.36, 0.42
+SHOULDER_Z = 0.32
+ARM_Y = -0.07
+# The shoulder sits just inside the body's side, tucked under the overhang of the head.
+SHOULDER_X = side_surface(SHOULDER_Z, ARM_Y) - 0.02
+UPPER, LOWER, HAND = 0.12, 0.11, 0.07
+_hips = 0.11
 LAYOUT = {
     'root': ((0, 0, 0), 0.1),
-    'pelvis': ((0, 0, 0.20), 0.08),
-    'spine_01': ((0, 0, 0.28), 0.08),
-    'spine_02': ((0, 0, 0.36), 0.09),
-    'spine_03': ((0, 0, 0.45), 0.1),
-    'neck_01': ((0, 0, 0.55), 0.05),
-    'Head': ((0, 0, 0.60), 0.2),
-    'clavicle_l': ((0.04, -0.1, 0.5), 0.24),
-    'upperarm_l': ((0.31, -0.1, 0.5), 0.13),
-    'lowerarm_l': ((0.44, -0.1, 0.5), 0.13),
-    'hand_l': ((0.57, -0.1, 0.5), 0.08),
-    'thigh_l': ((0.13, 0, 0.17), 0.07),
-    'calf_l': ((0.13, 0, 0.10), 0.06),
+    'pelvis': ((0, 0, _pelvis), _s1 - _pelvis),
+    'spine_01': ((0, 0, _s1), _s2 - _s1),
+    'spine_02': ((0, 0, _s2), _s3 - _s2),
+    'spine_03': ((0, 0, _s3), _neck - _s3),
+    'neck_01': ((0, 0, _neck), _head - _neck),
+    'Head': ((0, 0, _head), 0.2),
+    'clavicle_l': ((0.04, ARM_Y, SHOULDER_Z), SHOULDER_X - 0.04),
+    'upperarm_l': ((SHOULDER_X, ARM_Y, SHOULDER_Z), UPPER),
+    'lowerarm_l': ((SHOULDER_X + UPPER, ARM_Y, SHOULDER_Z), LOWER),
+    'hand_l': ((SHOULDER_X + UPPER + LOWER, ARM_Y, SHOULDER_Z), HAND),
+    'thigh_l': ((0.13, 0, _hips), 0.07),
+    'calf_l': ((0.13, 0, _hips - 0.07), 0.06),
     'foot_l': ((0.13, 0, 0.045), 0.08),
 }
 
@@ -144,13 +214,12 @@ def build_rig(library):
 
 # Body weights by height: the ball bends like the torso it stands in for, its crown nodding with the head.
 BODY_WEIGHTS = [
-    (0.00, {'pelvis': 1}),
-    (0.22, {'pelvis': 1}),
-    (0.34, {'spine_01': 0.6, 'pelvis': 0.4}),
-    (0.44, {'spine_02': 1}),
-    (0.54, {'spine_03': 1}),
-    (0.66, {'spine_03': 0.5, 'Head': 0.5}),
-    (0.80, {'spine_03': 0.25, 'Head': 0.75}),
+    (0.0, {'pelvis': 1}),
+    (0.12, {'pelvis': 1}),
+    (0.20, {'spine_01': 0.6, 'pelvis': 0.4}),
+    (0.28, {'spine_02': 0.5, 'spine_03': 0.5}),
+    (0.36, {'spine_03': 1}),
+    (0.46, {'Head': 1}),
 ]
 
 
@@ -212,38 +281,30 @@ def anchored(point):
     return lambda _co: dict(w)
 
 
-def surface(x, y_front, z):
-    """The point on the body's surface at height z, straight in front (negative y is forward)."""
-    dz = (z - BODY_CENTER) / BODY_SQUASH
-    r = math.sqrt(max(BODY_RADIUS**2 - dz**2 - x**2, 0))
-    return Vector((x, -r if y_front else r, z))
-
-
 def build_mesh(rig):
     part = Part()
     bm = part.bm
 
-    body = sphere(bm, BODY_RADIUS, (0, 0, BODY_CENTER), (1, 1, BODY_SQUASH), segments=28, rings=20)
-    part.add(body, mat('body'), body_weights)
+    part.add(skin(bm), mat('body'), body_weights)
 
     # Eyes and cheeks ride the body's surface where they sit, so they never slide off it as it bends.
     for sx in (-1, 1):
-        eye_at = surface(sx * 0.14, True, 0.49)
+        eye_at = surface(sx * 0.14, True, EYES)
         eye = sphere(bm, 0.058, eye_at + Vector((0, 0.012, 0)), (1, 0.7, 1.12), segments=14, rings=10)
         part.add(eye, mat('eye'), anchored(eye_at))
         shine = sphere(bm, 0.018, eye_at + Vector((sx * 0.012 - 0.008, -0.03, 0.025)), segments=8, rings=6)
         part.add(shine, mat('shine'), anchored(eye_at))
-        cheek_at = surface(sx * 0.25, True, 0.38)
+        cheek_at = surface(sx * 0.24, True, CHEEKS)
         cheek = sphere(bm, 0.062, cheek_at + Vector((0, 0.022, 0)), (1, 0.45, 0.62), segments=12, rings=8)
         part.add(cheek, mat('cheek'), anchored(cheek_at))
 
-    # Stubby arms in the rest (T) pose, out along x: a tapered tube into a round mitten with a thumb nub.
+    # Stubby arms in the rest (T) pose, out along x: a short tube into a round mitten with a thumb nub.
     for sx in (-1, 1):
         side = 'l' if sx > 0 else 'r'
-        shoulder, elbow, wrist = 0.31, 0.44, 0.57
-        y, z = -0.1, 0.5
+        y, z = ARM_Y, SHOULDER_Z
+        x0 = SHOULDER_X
         ring = 10
-        sections = [(0.26, 0.08), (0.35, 0.077), (0.44, 0.071), (0.52, 0.067), (0.59, 0.064)]
+        sections = [(x0 - 0.04, 0.07), (x0 + UPPER, 0.065), (x0 + UPPER + LOWER, 0.06)]
         verts = []
         prev = None
         for x, r in sections:
@@ -260,21 +321,19 @@ def build_mesh(rig):
             verts += loop
         bm.faces.new(verts[:ring][::-1] if sx > 0 else verts[:ring])
 
-        def arm_weight(co, side=side):
+        def arm_weight(co, side=side, x0=x0):
             x = abs(co.x)
-            if x < (shoulder + elbow) / 2 - 0.04:
+            if x < x0 + UPPER * 0.6:
                 return {f'upperarm_{side}': 1}
-            if x < (shoulder + elbow) / 2 + 0.04:
-                t = (x - ((shoulder + elbow) / 2 - 0.04)) / 0.08
-                return {f'upperarm_{side}': 1 - t, f'lowerarm_{side}': t}
-            if x < wrist - 0.02:
-                return {f'lowerarm_{side}': 1}
-            return {f'lowerarm_{side}': 0.5, f'hand_{side}': 0.5}
+            if x < x0 + UPPER * 1.2:
+                return {f'upperarm_{side}': 0.5, f'lowerarm_{side}': 0.5}
+            return {f'lowerarm_{side}': 1}
 
         part.add(verts, mat('body'), arm_weight)
-        mitten = sphere(bm, 0.095, (sx * 0.655, y, z), (1.05, 0.8, 0.95), segments=14, rings=10)
+        wrist = x0 + UPPER + LOWER
+        mitten = sphere(bm, 0.095, (sx * (wrist + 0.055), y, z), (1.05, 0.85, 0.95), segments=14, rings=10)
         part.add(mitten, mat('paw'), rigid({f'hand_{side}': 1}))
-        thumb = sphere(bm, 0.04, (sx * 0.625, y - 0.07, z + 0.035), (1.2, 0.9, 0.9), segments=10, rings=6)
+        thumb = sphere(bm, 0.034, (sx * (wrist + 0.025), y - 0.06, z + 0.03), (1.2, 0.9, 0.9), segments=10, rings=6)
         part.add(thumb, mat('paw'), rigid({f'hand_{side}': 1}))
 
     # Nub feet, peeking out under the front of the body.
@@ -292,7 +351,7 @@ def build_mesh(rig):
 def build_hat(rig):
     part = Part()
     bm = part.bm
-    top = Vector((0, 0, BODY_CENTER + BODY_RADIUS * BODY_SQUASH))
+    top = Vector((0, 0, TOP))
     weigh = anchored(top)
     brim = bmesh.ops.create_cone(bm, cap_ends=True, segments=22, radius1=0.46, radius2=0.46, depth=0.04)['verts']
     for v in brim:
@@ -306,11 +365,12 @@ def build_hat(rig):
     for v in band:
         v.co.z += 0.79
     part.add(band, mat('band'), weigh, smooth=False)
-    # Pushed back a touch, so the brim shades the eyes without hiding them.
+    # Pushed back a touch, so the brim shades the eyes without hiding them; sized and seated to the crown.
     pivot = Vector((0, 0, 0.74))
     tilt = Matrix.Rotation(-0.1, 3, 'X')
+    seat = Vector((0, 0, TOP - 0.046))
     for v in bm.verts:
-        v.co = tilt @ (v.co - pivot) + pivot
+        v.co = (tilt @ (v.co - pivot)) * 0.9 + seat
     mesh = finish(part, 'Hat')
     obj = bpy.data.objects.new('Hat', mesh)
     bind(obj, rig, part, mesh)
@@ -320,7 +380,7 @@ def build_hat(rig):
 def build_sprout(rig):
     part = Part()
     bm = part.bm
-    top = Vector((0, 0, BODY_CENTER + BODY_RADIUS * BODY_SQUASH))
+    top = Vector((0, 0, TOP))
     weigh = anchored(top)
     stem = bmesh.ops.create_cone(bm, cap_ends=True, segments=6, radius1=0.025, radius2=0.02, depth=0.22)['verts']
     for v in stem:
@@ -329,6 +389,8 @@ def build_sprout(rig):
     tilt = Matrix.Rotation(-0.5, 3, 'Y')
     leaf = sphere(bm, 1, (0.1, 0, 0.99), (0.15, 0.08, 0.04), segments=8, rings=6, rotation=tilt)
     part.add(leaf, mat('leaf'), weigh, smooth=False)
+    for v in bm.verts:
+        v.co.z += TOP - 0.786
     mesh = finish(part, 'Sprout')
     obj = bpy.data.objects.new('Sprout', mesh)
     bind(obj, rig, part, mesh)
@@ -397,8 +459,6 @@ LIBRARY_CLIPS = {
     'water': ('Farm_Watering', 0.5),
     'pet': ('Interact', 0.5),
     'catch': ('PickUp_Table', 0.5),
-    'yes': ('Yes', 1.0),
-    'no': ('Idle_No_Loop', 1.0),
 }
 TORSO = {'pelvis', 'spine_01', 'spine_02', 'spine_03'}
 
@@ -424,7 +484,20 @@ def write_curve(bag, path, index, group, keys):
     out.update()
 
 
-def copy_clip(rig, name, source, torso):
+# How much of the library's arm swing a critter's stubby arms keep, measured from the idle stance.
+ARM_SWING = 0.7
+ARMS = {f'{b}_{s}' for b in ('clavicle', 'upperarm', 'lowerarm') for s in 'lr'}
+
+
+def scaled(q, gain):
+    """A rotation turned gain times as far about the same axis."""
+    if q.w < 0:
+        q = -q
+    axis, angle = q.to_axis_angle()
+    return Quaternion(axis, angle * gain)
+
+
+def copy_clip(rig, name, source, torso, stance, library_idle):
     src = anim_utils.action_get_channelbag_for_slot(source, source.slots[0])
     action, slot, bag = new_action(rig, name)
     rotations = {}
@@ -442,6 +515,10 @@ def copy_clip(rig, name, source, torso):
         quats = [Quaternion([channels[i][k][1] for i in range(4)]) for k in range(len(times))]
         if bone in TORSO and torso != 1:
             quats = [Quaternion().slerp(q, torso) for q in quats]
+        if bone in ARMS:
+            # The library's swing, measured from its own idle and scaled down, on top of the critter's stance.
+            idle = library_idle[bone]
+            quats = [stance[bone] @ scaled(idle.inverted() @ q, ARM_SWING) for q in quats]
         path = f'pose.bones["{bone}"].rotation_quaternion'
         for i in range(4):
             write_curve(bag, path, i, bone, [(t, q[i]) for t, q in zip(times, quats)])
@@ -486,6 +563,7 @@ class Poser:
             pb.location = Vector()
         self.rig.pose.bones['pelvis'].location = loc
         self.frame = Matrix.Identity(3)
+        self.squash = (1, 1, 1)
         self.update()
 
     def update(self):
@@ -546,13 +624,11 @@ class Poser:
         pb.matrix = m
         self.update()
 
-    def bend(self, pitch=0.0, roll=0.0, yaw=0.0, head=0.0):
-        """Bends the torso through its three spine bones: pitch forward, roll to its right, yaw to its left."""
+    def bend(self, pitch=0.0, roll=0.0):
+        """Bends the torso through its three spine bones: pitch forward, roll to its right."""
         for bone in ('spine_01', 'spine_02', 'spine_03'):
             self.turn(bone, (1, 0, 0), pitch / 3)
             self.turn(bone, (0, -1, 0), roll / 3)
-            self.turn(bone, (0, 0, 1), yaw / 3)
-        self.turn('Head', (1, 0, 0), head)
         self.frame = (
             self.rig.pose.bones['spine_03'].matrix.to_3x3()
             @ self.rig.data.bones['spine_03'].matrix_local.to_3x3().inverted()
@@ -562,12 +638,6 @@ class Poser:
         self.turn('Head', (1, 0, 0), pitch)
         self.turn('Head', (0, -1, 0), roll)
         self.turn('Head', (0, 0, 1), yaw)
-
-    def arm(self, s, upper, lower, hand=None, k=1.0, twist=0.0):
-        n = 'l' if s == L else 'r'
-        self.aim(f'upperarm_{n}', side(s, *upper), k)
-        self.aim(f'lowerarm_{n}', side(s, *lower), k)
-        self.aim(f'hand_{n}', side(s, *(hand or lower)), k, twist * s)
 
     def hop(self, height):
         """Lifts the whole critter, legs and all, as if it left the ground."""
@@ -586,6 +656,10 @@ class Poser:
             for i in range(4):
                 fc = bag.fcurves.find(path, index=i) or bag.fcurves.new(path, index=i, group_name=pb.name)
                 fc.keyframe_points.insert(frame, pb.rotation_quaternion[i], options={'FAST'})
+        path = 'pose.bones["spine_01"].scale'
+        for i in range(3):
+            fc = bag.fcurves.find(path, index=i) or bag.fcurves.new(path, index=i, group_name='spine_01')
+            fc.keyframe_points.insert(frame, self.squash[i], options={'FAST'})
         pelvis = self.rig.pose.bones['pelvis']
         path = 'pose.bones["pelvis"].location'
         for i in range(3):
@@ -618,46 +692,54 @@ def mix(a, b, k):
     return tuple(x + (y - x) * k for x, y in zip(a, b))
 
 
+# Where the arms can get to: the shoulder, and points around it within a short arm's reach.
+SX, SZ = SHOULDER_X, SHOULDER_Z
+
+
 def wave(p, t, length):
     k = envelope(t, 0.3, 0.35, length)
     swing = math.sin((t - 0.3) * 2 * math.pi * 2.2) * ease(t, 0.25, 0.45)
-    p.bend(roll=-0.1 * k, head=-0.05 * k)
-    p.nod(roll=0.14 * k)
-    p.reach(R, (-0.5 + 0.13 * swing, -0.15, 0.86 - 0.03 * abs(swing)), k, pole=(1, 0, -0.4), twist=0.5)
-    p.reach(L, (0.42, -0.05, 0.22), k * 0.7)
+    p.bend(roll=0.1 * k)
+    p.nod(roll=-0.12 * k)
+    p.reach(R, (-SX - 0.2 + 0.04 * swing, -0.12, SZ + 0.12), k, pole=(1, 0.3, -0.6), hand=(0.5 + 0.3 * swing, 0.3, 0.9))
 
 
 def salute(p, t, length):
     k = envelope(t, 0.25, 0.3, length)
-    p.bend(pitch=-0.08 * k, head=-0.08 * k)
-    p.reach(R, (-0.3, -0.34, 0.72), k, pole=(1, 0.2, -0.3), hand=(-1, 0.3, 0.35), twist=-0.4)
-    p.reach(L, (0.4, -0.02, 0.18), k)
+    # The head dips toward the paw, so the brim meets it at the brow.
+    p.bend(pitch=-0.05 * k)
+    p.nod(roll=-0.16 * k)
+    p.nod(pitch=0.14 * k)
+    p.reach(R, (-SX - 0.17, -0.15, SZ + 0.13), k, pole=(1, 0.3, -0.3), hand=(-0.2, 0.5, 0.9))
     p.hop(0.03 * math.sin(math.pi * min(t / 0.3, 1)))
 
 
 def kiss(p, t, length):
     k = envelope(t, 0.3, 0.35, length)
     throw = ease(t, 0.8, 1.05)
-    p.bend(pitch=(0.08 - 0.22 * throw) * k, head=(0.08 - 0.18 * throw) * k)
+    p.bend(pitch=(0.06 - 0.16 * throw) * k)
+    p.nod(pitch=(0.12 - 0.22 * throw) * k)
     p.nod(roll=0.15 * k * (1 - throw))
-    mouth, away = (-0.06, -0.47, 0.38), (-0.38, -0.62, 0.66)
+    mouth, away = (-SX + 0.1, -0.24, SZ + 0.12), (-SX - 0.12, -0.18, SZ + 0.16)
     p.reach(R, mix(mouth, away, throw), k, pole=(1, 0, -0.6), hand=mix((-0.3, 0.3, 1), (0.3, 1, 0.6), throw))
-    p.reach(L, mix((0.4, -0.1, 0.2), (0.6, 0.05, 0.4), throw), k)
+    p.reach(L, mix((SX + 0.08, -0.08, SZ - 0.12), (SX + 0.14, 0, SZ - 0.04), throw), k)
 
 
 def bow(p, t, length):
     k = envelope(t, 0.45, 0.5, length)
-    p.bend(pitch=0.36 * k, head=0.1 * k)
-    p.reach(R, (-0.08, -0.46, 0.26), k, pole=(1, 0, -0.5))
-    p.reach(L, (0.1, 0.46, 0.28), k, pole=(1, 0, -0.5))
+    p.bend(pitch=0.26 * k)
+    p.nod(pitch=0.1 * k)
+    p.reach(R, (-0.05, -0.22, SZ - 0.08), k, pole=(1, 0, -0.5))
+    p.reach(L, (0.08, 0.2, SZ - 0.06), k, pole=(1, 0, -0.5))
 
 
 def laugh(p, t, length):
     k = envelope(t, 0.3, 0.4, length)
     shake = math.sin(t * 2 * math.pi * 6.5)
-    p.bend(pitch=(-0.22 + 0.06 * shake) * k, roll=0.06 * math.sin(t * 5) * k, head=-0.2 * k)
+    p.bend(pitch=(-0.2 + 0.05 * shake) * k, roll=0.06 * math.sin(t * 5) * k)
+    p.nod(pitch=-0.22 * k)
     for s in (L, R):
-        p.reach(s, (s * 0.17, -0.44, 0.22 + 0.025 * shake), k, pole=(1, 0, -0.5))
+        p.reach(s, (s * 0.1, -0.24, SZ - 0.08 + 0.02 * shake), k, pole=(1, 0, -0.5))
     p.hop(abs(shake) * 0.02 * k)
 
 
@@ -665,44 +747,78 @@ def hug(p, t, length):
     k = envelope(t, 0.35, 0.45, length)
     close = ease(t, 0.55, 0.95) * (1 - ease(t, length - 0.65, length - 0.3))
     sway = math.sin((t - 0.8) * math.pi * 2 * 0.8) * close
-    p.bend(pitch=0.1 * close * k, roll=0.14 * sway * k)
+    p.bend(pitch=0.08 * close * k, roll=0.14 * sway * k)
     p.nod(roll=0.2 * sway * k)
     for s in (L, R):
-        p.reach(s, mix((s * 0.66, -0.25, 0.6), (s * 0.1, -0.56, 0.44), close), k, pole=(1, -0.1, -0.2))
+        open_, closed = (s * (SX + 0.17), -0.1, SZ + 0.06), (s * 0.05, -0.26, SZ + 0.02)
+        p.reach(s, mix(open_, closed, close), k, pole=(1, -0.1, -0.2))
 
 
 def cheer(p, t, length):
     k = envelope(t, 0.2, 0.35, length)
     pump = math.sin(t * 2 * math.pi * 2.5)
-    p.bend(pitch=-0.15 * k, head=-0.2 * k)
+    p.bend(pitch=-0.12 * k)
+    p.nod(pitch=-0.18 * k)
     for s in (L, R):
-        p.arm(s, (0.45, 0.1, 1), (0.1 + 0.15 * pump * s, 0.05, 1), k=k)
+        p.reach(s, (s * (SX + 0.16), -0.08, SZ + 0.15 + 0.03 * pump * s), k, pole=(1, 0.3, -0.6), hand=(0.2, 0.2, 1))
     p.hop(max(0, math.sin(t * 2 * math.pi * 1.25)) * 0.09 * k)
 
 
 def release(p, t, length):
     k = envelope(t, 0.2, 0.35, length)
     lift = ease(t, 0.4, 0.85)
-    p.bend(pitch=(0.12 - 0.3 * lift) * k, head=(0.12 - 0.4 * lift) * k)
+    p.bend(pitch=(0.1 - 0.22 * lift) * k)
+    p.nod(pitch=(0.14 - 0.34 * lift) * k)
     for s in (L, R):
-        cupped, open_ = (s * 0.07, -0.5, 0.3), (s * 0.5, -0.3, 0.86)
-        p.reach(s, mix(cupped, open_, lift), k, pole=(1, 0, -0.5), hand=mix((-0.4, 1, 0.3), (0.5, 0.3, 1), lift))
+        cupped, open_ = (s * 0.06, -0.26, SZ - 0.04), (s * (SX + 0.16), -0.12, SZ + 0.15)
+        p.reach(s, mix(cupped, open_, lift), k, pole=(1, 0, -0.5), hand=mix((-0.4, 1, 0.3), (0.4, 0.3, 1), lift))
     p.hop(0.04 * math.sin(math.pi * ease(t, 0.4, 0.85)) * k)
+
+
+def yes(p, t, length):
+    k = envelope(t, 0.15, 0.3, length)
+    nod = max(0.0, math.sin(t * 2 * math.pi * 1.8))
+    p.bend(pitch=0.06 * nod * k)
+    p.nod(pitch=(0.42 * nod - 0.08) * k)
+    p.hop(0.02 * nod * k)
+
+
+def no(p, t, length):
+    k = envelope(t, 0.15, 0.3, length)
+    shake = math.sin(t * 2 * math.pi * 1.8)
+    p.bend(roll=-0.05 * shake * k)
+    p.nod(roll=0.12 * shake * k, yaw=0.5 * shake * k)
 
 
 def sit(p, t, length):
     sway = math.sin(t / length * 2 * math.pi)
-    p.hop(-0.035)
-    # Rocked back onto its bottom, feet out in front.
-    p.turn('pelvis', (1, 0, 0), -0.25)
-    p.bend(pitch=0.1, roll=0.05 * sway, head=0.08)
+    # Plopped down on its bottom, feet out in front, squashed a little by the landing.
+    p.hop(-0.07)
+    p.squash = (1.1, 1.1, 0.84)
+    p.turn('pelvis', (1, 0, 0), -0.3)
+    p.bend(pitch=0.12, roll=0.05 * sway)
+    p.nod(pitch=0.08)
     p.nod(roll=-0.08 * sway)
     for s in (L, R):
         n = 'l' if s == L else 'r'
         p.aim(f'thigh_{n}', side(s, 0.35, 1, -0.25))
         p.aim(f'calf_{n}', side(s, 0.3, 1, -0.15))
         p.aim(f'foot_{n}', side(s, 0.3, 1, 0.45))
-        p.reach(s, (s * 0.46, -0.08, 0.1), pole=(0.4, -0.6, 0.2))
+        p.reach(s, (s * (SX + 0.08), -0.08, SZ - 0.16), pole=(0.4, -0.6, 0.2))
+
+
+def stand(rig, library_idle):
+    """The library idle with the critter's own arm stance: mittens resting at its sides, a little forward."""
+    p = Poser(rig, library_idle)
+    p.reset()
+    for s in (L, R):
+        p.reach(s, (s * (SX + 0.1), -0.13, SZ - 0.15), pole=(0.5, -0.6, -0.4))
+    pose = dict(library_idle[0])
+    pose.update(
+        {pb.name: pb.rotation_quaternion.copy() for pb in rig.pose.bones if pb.name in ARMS or 'hand' in pb.name}
+    )
+    p.reset()
+    return pose
 
 
 # Our clip: (pose function, seconds).
@@ -716,6 +832,8 @@ KEYED_CLIPS = {
     'laugh': (laugh, 2.0),
     'hug': (hug, 2.4),
     'sit': (sit, 2.4),
+    'yes': (yes, 1.6),
+    'no': (no, 1.6),
 }
 # The order clips are exported and shown in: locomotion, actions, then emotes.
 ORDER = 'idle walk run jump plant water pet catch release wave salute kiss dance cheer sit bow laugh hug yes no'.split()
@@ -758,7 +876,7 @@ def contact_sheet(rig, clips, peaks):
     scene.render.engine = 'BLENDER_EEVEE'
     scene.render.resolution_x = scene.render.resolution_y = 200
     scene.render.film_transparent = False
-    scene.eevee.taa_render_samples = 16
+    scene.eevee.taa_render_samples = 48
     scene.view_settings.view_transform = 'Standard'
     world = bpy.data.worlds.new('Sheet')
     world.use_nodes = True
@@ -777,7 +895,12 @@ def contact_sheet(rig, clips, peaks):
 
     sun = bpy.data.objects.new('Sun', bpy.data.lights.new('Sun', 'SUN'))
     sun.data.energy = 3.2
-    sun.rotation_euler = (math.radians(50), 0, math.radians(30))
+    # High and soft, like the game's midday sun, so the head's shadow sits under the chin, not across the body.
+    sun.data.angle = math.radians(3)
+    sun.data.use_shadow_jitter = True
+    sun.data.shadow_filter_radius = 2
+    sun.data.shadow_maximum_resolution = 0.0005
+    sun.rotation_euler = (math.radians(36), 0, math.radians(-15))
     scene.collection.objects.link(sun)
     fill = bpy.data.objects.new('Fill', bpy.data.lights.new('Fill', 'SUN'))
     fill.data.energy = 0.8
@@ -833,7 +956,7 @@ def contact_sheet(rig, clips, peaks):
     for o in (cam, sun, fill, gobj, lobj):
         bpy.data.objects.remove(o)
 
-    cols = 6 if strips else 5
+    cols = 6 if strips else min(5, len(tiles))
     size = scene.render.resolution_x
     rows = math.ceil(len(tiles) / cols)
     sheet = np.ones((rows * size, cols * size, 4), dtype=np.float32)
@@ -907,12 +1030,17 @@ def compact_glb(path):
         return len(accessors) - 1
 
     remap = {}
+
+    def moved(i, target):
+        if i not in remap:
+            remap[i] = add(read(i), doc['accessors'][i], target)
+        return remap[i]
+
     for m in doc['meshes']:
         for prim in m['primitives']:
             for name, i in prim['attributes'].items():
-                prim['attributes'][name] = remap.setdefault(i, add(read(i), doc['accessors'][i], 34962))
-            i = prim['indices']
-            prim['indices'] = remap.setdefault(i, add(read(i), doc['accessors'][i], 34963))
+                prim['attributes'][name] = moved(i, 34962)
+            prim['indices'] = moved(prim['indices'], 34963)
     for skin in doc.get('skins', []):
         i = skin['inverseBindMatrices']
         skin['inverseBindMatrices'] = add(read(i), doc['accessors'][i], -1)
@@ -1008,11 +1136,12 @@ def main():
     hat = build_hat(rig)
     sprout = build_sprout(rig)
 
+    library_idle = sample(actions['Idle_Loop'], 0)
+    base = (stand(rig, library_idle), library_idle[1])
     clips = {}
     for name, (source, torso) in LIBRARY_CLIPS.items():
-        clips[name] = copy_clip(rig, name, actions[source], torso)
+        clips[name] = copy_clip(rig, name, actions[source], torso, base[0], library_idle[0])
 
-    base = sample(actions['Idle_Loop'], 0)
     for name, (poses, length) in KEYED_CLIPS.items():
         clips[name] = key_clip(rig, name, base, poses, length)
     clips = {name: clips[name] for name in ORDER}
@@ -1043,12 +1172,13 @@ def main():
         'sit': 0.25,
         'laugh': 0.4,
         'hug': 0.5,
-        'yes': 0.4,
-        'no': 0.3,
+        'yes': 0.43,
+        'no': 0.43,
     }
     if '--no-sheet' not in sys.argv:
-        hat.hide_render = False
         sprout.hide_render = True
+        # The client keeps the critter from taking shadows, so the brim never bands its face; nor here.
+        hat.visible_shadow = False
         contact_sheet(rig, clips, peaks)
     push_tracks(rig, clips)
 

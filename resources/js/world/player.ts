@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 
-import { type Action, animate, type Critter, type Locomotion, makeCritter } from './critter';
+import { type Action, animate, type Critter, hop, type Locomotion, makeCritter } from './critter';
 import { type Solid, walkable } from './landscape';
 import { heightAt } from './terrain';
 
-/** At this speed and above you run rather than walk. */
-const RUN_SPEED = 4;
+/** At this speed and above you run rather than walk; nothing goes that fast until there is a sprint key. */
+const RUN_SPEED = 5;
 /** Seconds a gesture shows for at the least, even if you set off straight away. */
 const GESTURE_GRACE = 0.6;
 
@@ -15,9 +15,6 @@ export interface Player extends Critter {
     jump: number;
     walk: number;
     squash: number;
-    moving: boolean;
-    /** How you are getting about, as last moved. */
-    gait: Locomotion;
 }
 
 /** Where you are and what you are doing: the state other players mirror. */
@@ -38,8 +35,6 @@ export function createPlayer(scene: THREE.Scene): Player {
         jump: 0,
         walk: 0,
         squash: 0,
-        moving: false,
-        gait: 'idle',
     });
     me.g.position.set(SPAWN.x, heightAt(SPAWN.x, SPAWN.z), SPAWN.z);
     me.g.rotation.y = Math.atan2(-6, -11);
@@ -88,7 +83,6 @@ export function movePlayer(
 
     const p = me.g.position;
     const moving = dir.lengthSq() > 0;
-    me.moving = moving;
     if (moving) {
         dir.normalize();
         const nx = p.x + dir.x * speed * dt;
@@ -114,14 +108,13 @@ export function movePlayer(
         } else p.y = y;
     } else p.y = ground;
 
-    me.gait = me.jump > 0 ? 'jump' : moving ? (speed >= RUN_SPEED ? 'run' : 'walk') : 'idle';
-    // Getting about cuts a gesture short, once it has had long enough to be seen.
-    if (me.gait !== 'idle' && me.cue && me.cue.age > GESTURE_GRACE) me.cue = null;
-    animate(me, me.gait, dt);
+    const gait: Locomotion = me.jump > 0 ? 'jump' : moving ? (speed >= RUN_SPEED ? 'run' : 'walk') : 'idle';
+    // A gesture gets long enough to be seen before setting off cuts it short.
+    if (gait !== 'idle' && me.cue && me.cue.age > GESTURE_GRACE) me.cue = null;
+    animate(me, gait, dt);
 
     me.squash = Math.max(0, me.squash - dt * 2);
-    // The rigged model steps and bobs in its clips; the stand-in hops along instead.
-    me.bob.position.y = !me.rig && moving && me.jump === 0 ? Math.abs(Math.sin(me.walk * 11)) * 0.16 : 0;
+    hop(me, moving && me.jump === 0 ? Math.abs(Math.sin(me.walk * 11)) * 0.16 : 0);
     const sq = me.squash;
     me.bob.scale.set(1 + sq * 0.5, 1 - sq * 0.6, 1 + sq * 0.5);
 }
