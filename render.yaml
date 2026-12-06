@@ -18,7 +18,7 @@ services:
             value: 'false'
           # The public Vercel URL, which requests arrive through.
           - key: APP_URL
-            value: https://wildspace.vercel.app
+            value: https://wildspace-wheat.vercel.app
           # In base64: form, from `wildspace key:generate --show`; generateValue's bare key fails boot.
           - key: APP_KEY
             sync: false
@@ -45,7 +45,7 @@ services:
                 envVarKey: REVERB_APP_SECRET
           # Free services can't reach each other privately, so broadcasts go to Reverb's public address.
           - key: REVERB_HOST
-            value: wildspace-reverb.onrender.com
+            value: wildspace-reverb-0pbs.onrender.com
           - key: REVERB_PORT
             value: '443'
           - key: REVERB_SCHEME

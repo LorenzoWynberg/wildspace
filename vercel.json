@@ -5,8 +5,8 @@
     "buildCommand": "npm run build",
     "outputDirectory": "public",
     "rewrites": [
-        { "source": "/api/(.*)", "destination": "https://wildspace-app.onrender.com/api/$1" },
-        { "source": "/broadcasting/(.*)", "destination": "https://wildspace-app.onrender.com/broadcasting/$1" },
+        { "source": "/api/(.*)", "destination": "https://wildspace-app-0pbs.onrender.com/api/$1" },
+        { "source": "/broadcasting/(.*)", "destination": "https://wildspace-app-0pbs.onrender.com/broadcasting/$1" },
         { "source": "/", "destination": "/build/index.html" }
     ],
     "headers": [
