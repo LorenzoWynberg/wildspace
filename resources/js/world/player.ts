@@ -1,15 +1,11 @@
 import * as THREE from 'three';
 
-import { type Critter, makeCritter } from './critter';
+import { type Action, type Critter, type Gesture, makeCritter } from './critter';
 import { type Solid, walkable } from './landscape';
 import { heightAt } from './terrain';
 
-/** What a character is doing, as other players see it. */
-export type Action = 'idle' | 'walk' | 'pet' | 'plant' | 'wave';
-export type Gesture = Exclude<Action, 'idle' | 'walk'>;
-
 /** Seconds a gesture shows for before you go back to walking or standing. */
-export const GESTURE_SECONDS = 0.6;
+const GESTURE_SECONDS = 0.6;
 
 export interface Player extends Critter {
     vy: number;

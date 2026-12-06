@@ -39,7 +39,7 @@ export interface Plant extends PlantState {
     g: THREE.Group;
     tree: Tree | null;
     flower: FlowerParts | null;
-    /** Seeded from the id, so every client draws the same plant. */
+    /** Seeded from where it stands, so every client draws the same plant. */
     color: number;
     pine: boolean;
     /** When this client first showed the plant: drives the pop as it appears. */
@@ -48,7 +48,7 @@ export interface Plant extends PlantState {
     grown: boolean;
 }
 
-export interface Growth {
+interface Growth {
     stage: number;
     /** How far through `stage`, from 0 to 1. */
     progress: number;
@@ -59,7 +59,7 @@ export interface Growth {
  * Mirrors `Species::stage_seconds` in src/models/plant.rs: the server owns growth, and this copy
  * only predicts it between snapshots.
  */
-export const STAGE_SECONDS: Record<PlantKind, readonly number[]> = {
+const STAGE_SECONDS: Record<PlantKind, readonly number[]> = {
     flower: [2 * 60, 5 * 60],
     tree: [5 * 60, 30 * 60, 2 * 60 * 60],
 };
@@ -129,10 +129,15 @@ function buildFlower(color: number, turn: number): { g: THREE.Group; parts: Flow
     return { g, parts: { stem, bud, head } };
 }
 
-/** A string hash folded into the generator's seed range, so the same id always draws the same plant. */
-function seedOf(id: string): number {
+/**
+ * The generator seed for a plant's look, from its kind and spot. The server echoes the coordinates
+ * it was sent, and no two plants share a spot, so the seed a planter uses before the server answers
+ * is the one every client derives from the shared plant: the look never changes when the id arrives.
+ */
+function seedOf({ kind, x, z }: PlantState): number {
+    const key = `${kind}:${x}:${z}`;
     let h = 2166136261;
-    for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+    for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
     return ((h >>> 0) % 2147483646) + 1;
 }
 
@@ -159,7 +164,7 @@ export function removePlant(world: World, id: string): Plant | null {
 
 /**
  * Adds a plant to the valley, or brings an existing one up to date with `state`, so a re-sent
- * snapshot is harmless. Its look (colour, pine or broadleaf, crown) is seeded from the id.
+ * snapshot is harmless. Its look (colour, pine or broadleaf, crown) is seeded from its kind and spot.
  */
 export function addPlant(world: World, state: PlantState, shownAt = Date.now()): Plant {
     const existing = world.plants.find((p) => p.id === state.id);
@@ -169,7 +174,7 @@ export function addPlant(world: World, state: PlantState, shownAt = Date.now()):
         existing.grown = false;
         return existing;
     }
-    const rand = createRandom(seedOf(state.id));
+    const rand = createRandom(seedOf(state));
     rand();
     const pine = rand() < 0.4;
     const color = petal(Math.floor(rand() * PETALS.length));

@@ -1,8 +1,8 @@
 import type Echo from 'laravel-echo';
 
-import { paint } from '../critter';
-import { removeGuest, upsertGuest } from '../guests';
-import { type Action, type Motion, motionOf } from '../player';
+import { type Action, ACTIONS, paint } from '../critter';
+import { removeGuest, steerGuest, upsertGuest } from '../guests';
+import { type Motion, motionOf } from '../player';
 import { addPlant, MAX_PLANTS, type PlantState, removePlant, replacePlant, secondsGrown } from '../plants';
 import type { Badge } from '../ui';
 import type { Sharing, World } from '../world';
@@ -10,13 +10,17 @@ import { createApi, type Credentials, HttpError, type ServerPlant, type WorldSna
 import { connectEcho, onSocketState, type SocketState } from './echo';
 import { type Identity, register, storedIdentity } from './guest';
 
-/** A slow refetch while connected, so a broadcast that went missing heals on its own. */
+/** A slow refetch while the tab is visible, so a broadcast that went missing heals on its own. */
 const POLL_MS = 20_000;
 /** About eight movement updates a second, and only while something changes. */
 const WHISPER_MS = 125;
 /** Waits between attempts to reach a server that isn't answering, longest last. */
 const RETRY_MS = [2_000, 4_000, 8_000, 16_000, 30_000] as const;
-const ACTIONS: ReadonlySet<string> = new Set<Action>(['idle', 'walk', 'pet', 'plant', 'wave']);
+/** A channel auth refused this soon after re-registering is not a stale token, so it is not renewed again. */
+const RENEW_COOLDOWN_MS = 60_000;
+/** Whispered positions further out than this are nonsense, not somewhere a guest could stand. */
+const WHISPER_REACH = 40;
+const ACTION_NAMES: ReadonlySet<string> = new Set(ACTIONS);
 
 /** A `presence-world` member, as `src/routes/channels.rs` describes it. */
 interface Member {
@@ -49,8 +53,10 @@ function isMoveWhisper(data: unknown): data is MoveWhisper {
         typeof w === 'object' &&
         w !== null &&
         [w.x, w.z, w.ry].every((n) => typeof n === 'number' && Number.isFinite(n)) &&
+        Math.abs(w.x as number) < WHISPER_REACH &&
+        Math.abs(w.z as number) < WHISPER_REACH &&
         typeof w.a === 'string' &&
-        ACTIONS.has(w.a)
+        ACTION_NAMES.has(w.a)
     );
 }
 
@@ -84,6 +90,8 @@ export function joinSharedWorld(world: World, badge: Badge): void {
     let joined = false;
     let everJoined = false;
     let subscribeAttempts = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let renewedAt = -Infinity;
     let lastMotion: Motion | null = null;
     let whisperNow = false;
 
@@ -94,6 +102,7 @@ export function joinSharedWorld(world: World, badge: Badge): void {
             renewing ??= register(identity)
                 .then((fresh) => {
                     identity = fresh;
+                    renewedAt = Date.now();
                     paint(world.me, fresh.colour);
                     // The presence member is the guest, so a new guest rejoins as itself.
                     if (channel) subscribe();
@@ -133,11 +142,20 @@ export function joinSharedWorld(world: World, badge: Badge): void {
         addPlant(world, toState(plant, at));
     }
 
-    function applySnapshot(snapshot: WorldSnapshot): void {
+    /**
+     * News about a plant that may be one the valley has no room to show: it updates a shown plant,
+     * and never brings back one the newest-plants window left out (that would push a newer one out).
+     */
+    function updatePlant(plant: ServerPlant, at: number): void {
+        if (world.plants.some((p) => p.id === String(plant.id))) applyPlant(plant, at);
+    }
+
+    /** `receivedAt` is the client time halfway through the request, the best guess at when the server answered. */
+    function applySnapshot(snapshot: WorldSnapshot, receivedAt: number): void {
         const now = parseTime(snapshot.now);
         if (!(now >= latestSnapshot)) return;
         latestSnapshot = now;
-        clockOffset = Date.now() - now;
+        clockOffset = receivedAt - now;
         // The valley shows the newest plants it has room for; the server lists them oldest first.
         const shown = snapshot.plants.slice(-MAX_PLANTS);
         const ids = new Set(shown.map((p) => String(p.id)));
@@ -151,7 +169,9 @@ export function joinSharedWorld(world: World, badge: Badge): void {
     }
 
     async function refresh(): Promise<void> {
-        applySnapshot(await api.get<WorldSnapshot>('/api/world'));
+        const sentAt = Date.now();
+        const snapshot = await api.get<WorldSnapshot>('/api/world');
+        applySnapshot(snapshot, (sentAt + Date.now()) / 2);
     }
 
     const sharing: Sharing = {
@@ -174,7 +194,7 @@ export function joinSharedWorld(world: World, badge: Badge): void {
             // A plant still waiting for its id, or one planted offline, only lives here.
             if (!/^\d+$/.test(plant.id)) return;
             api.post<ServerPlant>(`/api/plants/${plant.id}/water`).then(
-                (shared) => applyPlant(shared, serverNow()),
+                (shared) => updatePlant(shared, serverNow()),
                 (error: unknown) => {
                     if (!(error instanceof HttpError) || error.status !== 404) return;
                     removePlant(world, plant.id);
@@ -189,7 +209,8 @@ export function joinSharedWorld(world: World, badge: Badge): void {
         upsertGuest(world, { id: guestId(member.id), name: member.name, color: colourOf(member.colour) });
     }
 
-    function removePlayers(keep: ReadonlySet<string> = new Set()): void {
+    /** Everyone but `keep`, the solo neighbours included. */
+    function removePlayers(keep: ReadonlySet<string>): void {
         for (const guest of world.guests.values()) if (!keep.has(guest.id)) removeGuest(world, guest.id);
     }
 
@@ -225,16 +246,7 @@ export function joinSharedWorld(world: World, badge: Badge): void {
         const sender = metadata?.user_id ?? String(data.id);
         if (sender === String(identity?.id)) return;
         const guest = world.guests.get(guestId(sender));
-        if (!guest) return;
-        upsertGuest(world, {
-            id: guest.id,
-            name: guest.name,
-            color: 0,
-            x: data.x,
-            z: data.z,
-            ry: data.ry,
-            action: data.a,
-        });
+        if (guest) steerGuest(guest, { x: data.x, z: data.z, ry: data.ry, action: data.a });
     }
 
     function whisper(): void {
@@ -256,6 +268,9 @@ export function joinSharedWorld(world: World, badge: Badge): void {
     // ---------- connection ----------
     function subscribe(): void {
         if (!echo) return;
+        clearTimeout(retryTimer);
+        // Pusher reuses a channel object resubscribed while its auth is in flight, handlers and all.
+        channel?.subscription.unbind_all();
         echo.leave('world');
         joined = false;
         channel = echo
@@ -264,19 +279,22 @@ export function joinSharedWorld(world: World, badge: Badge): void {
             .joining(joining)
             .leaving((member: Member) => removeGuest(world, guestId(member.id)))
             .listen('PlantPlanted', ({ plant }: { plant: ServerPlant }) => applyPlant(plant, serverNow()))
-            .listen('PlantWatered', ({ plant }: { plant: ServerPlant }) => applyPlant(plant, serverNow()))
+            .listen('PlantWatered', ({ plant }: { plant: ServerPlant }) => updatePlant(plant, serverNow()))
             .listenForWhisper('move', moved)
             .error((error: { status?: number } | null) => {
                 joined = false;
                 showStatus();
-                if (error?.status === 401) {
-                    void credentials.renew().catch(retrySubscribe);
+                // A 401 means the guest is gone (a reset server): register again, which rejoins. Once only,
+                // though: a 401 straight after that is something else, and waits like any other failure.
+                if (error?.status === 401 && Date.now() - renewedAt > RENEW_COOLDOWN_MS) {
+                    credentials.renew().catch(retrySubscribe);
                 } else retrySubscribe();
             });
     }
 
     function retrySubscribe(): void {
-        setTimeout(subscribe, retryDelay(subscribeAttempts++));
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(subscribe, retryDelay(subscribeAttempts++));
     }
 
     function connect(): void {
@@ -292,7 +310,10 @@ export function joinSharedWorld(world: World, badge: Badge): void {
             socket = state;
             if (state !== 'connected') joined = false;
             // Players seen before the socket dropped are only guesses now; `here` brings them back.
-            if (state === 'down') removePlayers();
+            // The solo neighbours stay: until the first join they are all the company there is.
+            if (state === 'down') {
+                for (const guest of world.guests.values()) if (!guest.wanders) removeGuest(world, guest.id);
+            }
             showStatus();
         });
         subscribe();
@@ -311,7 +332,15 @@ export function joinSharedWorld(world: World, badge: Badge): void {
             return;
         }
         world.share = sharing;
-        setInterval(() => void refresh().catch(() => undefined), POLL_MS);
+        // Seeds planted before the server answered go out now, so they are not this browser's alone.
+        for (const plant of world.plants) if (!/^\d+$/.test(plant.id)) sharing.planted(plant, true);
+        setInterval(() => {
+            if (!document.hidden) void refresh().catch(() => undefined);
+        }, POLL_MS);
+        // A tab coming back catches up at once rather than at the next tick.
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden) void refresh().catch(() => undefined);
+        });
         connect();
     }
 

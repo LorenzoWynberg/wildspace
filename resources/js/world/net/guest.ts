@@ -1,4 +1,4 @@
-import { HttpError, TIMEOUT_MS } from './api';
+import { createApi } from './api';
 
 /** Who you are in the shared world: the guest `POST /api/guests` registered, and its token. */
 export interface Identity {
@@ -16,6 +16,8 @@ interface Registration {
 }
 
 const STORAGE_KEY = 'wildspace.guest';
+/** Registering needs no token, so there is nothing to renew. */
+const anonymous = createApi({ token: () => null, socketId: () => undefined, renew: () => Promise.resolve() });
 const NAMES = ['Bramble', 'Clover', 'Hazel', 'Mallow', 'Nettle', 'Poppy', 'Rowan', 'Sorrel', 'Tansy', 'Yarrow'];
 
 /** The guest this browser registered on an earlier visit, if any. */
@@ -37,15 +39,7 @@ export function storedIdentity(): Identity | null {
 export async function register(previous: Identity | null): Promise<Identity> {
     const name =
         previous?.name ?? `${NAMES[Math.floor(Math.random() * NAMES.length)]} ${Math.floor(Math.random() * 90 + 10)}`;
-    const response = await fetch('/api/guests', {
-        method: 'POST',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name }),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    const data: unknown = await response.json().catch(() => null);
-    if (!response.ok) throw new HttpError(response.status, data);
-    const { guest, colour, token } = data as Registration;
+    const { guest, colour, token } = await anonymous.post<Registration>('/api/guests', { name });
     const identity: Identity = { id: guest.id, name: guest.name, colour, token };
     try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(identity));

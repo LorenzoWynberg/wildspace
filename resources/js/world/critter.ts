@@ -3,6 +3,11 @@ import * as THREE from 'three';
 import { G, M, shadowy } from './materials';
 import { createTag } from './ui';
 
+/** What a character can be doing, as other players see it; the list is what a whisper may carry. */
+export const ACTIONS = ['idle', 'walk', 'pet', 'plant', 'wave'] as const;
+export type Action = (typeof ACTIONS)[number];
+export type Gesture = Exclude<Action, 'idle' | 'walk'>;
+
 /** A round little body: the look shared by you and every other guest. */
 export interface Critter {
     g: THREE.Group;

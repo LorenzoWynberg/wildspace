@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
-import { type Critter, makeCritter } from './critter';
-import { type Action, SPAWN } from './player';
+import { type Action, type Critter, makeCritter } from './critter';
+import { SPAWN } from './player';
 import { heightAt, pondDist } from './terrain';
 import { placeTag } from './ui';
 import { type Stage, turnTo, type World } from './world';
@@ -70,9 +70,11 @@ export const NEIGHBOURS: GuestState[] = (
 export function upsertGuest(world: Stage & Pick<World, 'guests'>, state: GuestState): Guest {
     const existing = world.guests.get(state.id);
     if (existing) {
-        existing.name = state.name;
-        existing.tag.textContent = state.name;
-        if (!existing.wanders) steer(existing, state);
+        if (existing.name !== state.name) {
+            existing.name = state.name;
+            existing.tag.textContent = state.name;
+        }
+        if (!existing.wanders) steerGuest(existing, state);
         return existing;
     }
     const critter = makeCritter(world.scene, state.color, state.name, false);
@@ -106,12 +108,13 @@ export function removeGuest(world: Pick<World, 'scene' | 'guests'>, id: string):
     const guest = world.guests.get(id);
     if (!guest) return;
     world.scene.remove(guest.g);
+    guest.body.material.dispose();
     guest.tag.remove();
     world.guests.delete(id);
 }
 
 /** Points a guest driven from outside at its new position, and plays any gesture it just made. */
-function steer(guest: Guest, state: GuestState): void {
+export function steerGuest(guest: Guest, state: Pick<GuestState, 'x' | 'z' | 'ry' | 'action'>): void {
     if (state.x !== undefined && state.z !== undefined) {
         const p = guest.g.position;
         const d = Math.hypot(state.x - p.x, state.z - p.z);

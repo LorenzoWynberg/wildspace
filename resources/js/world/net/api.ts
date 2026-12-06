@@ -47,12 +47,13 @@ export interface Api {
 }
 
 /** A request that hangs this long is given up on, so a sleeping server reads as offline. */
-export const TIMEOUT_MS = 10_000;
+const TIMEOUT_MS = 10_000;
 
 /** Same-origin JSON requests to `/api`, with the guest's bearer token and this tab's socket id. */
 export function createApi(credentials: Credentials): Api {
     async function send<T>(method: 'GET' | 'POST', path: string, body: unknown, renewed: boolean): Promise<T> {
         const headers: Record<string, string> = { Accept: 'application/json' };
+        // Read once, so a 401 can tell a token that has died from one another request already replaced.
         const token = credentials.token();
         if (token) headers.Authorization = `Bearer ${token}`;
         const socketId = credentials.socketId();
@@ -64,7 +65,7 @@ export function createApi(credentials: Credentials): Api {
         }
         const response = await fetch(path, init);
         if (response.status === 401 && !renewed) {
-            await credentials.renew();
+            if (credentials.token() === token) await credentials.renew();
             return send(method, path, body, true);
         }
         const data: unknown = await response.json().catch(() => null);

@@ -252,7 +252,7 @@ ui.loading.style.opacity = '0';
 setTimeout(() => ui.loading.remove(), 700);
 
 // The valley is playable before the server answers: the shared world joins in the background.
-const badge = createBadge();
+const badge = createBadge(ui.net);
 import('./net/sync').then(
     ({ joinSharedWorld }) => joinSharedWorld(world, badge),
     () => badge.set('offline'),

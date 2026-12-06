@@ -224,6 +224,9 @@ input:focus-visible {
         opacity 0.5s,
         transform 0.5s;
 }
+#net:not([data-state]) {
+    display: none;
+}
 #net.gone {
     opacity: 0;
     transform: translateY(-6px);

@@ -38,7 +38,7 @@ export function connectEcho(token: () => string | null): Echo<'reverb'> | null {
 export function onSocketState(echo: Echo<'reverb'>, callback: (state: SocketState) => void): void {
     echo.connector.pusher.connection.bind('state_change', ({ current }: { current: string }) => {
         if (current === 'connected') callback('connected');
-        else if (current === 'connecting' || current === 'initialized') callback('connecting');
+        else if (current === 'connecting') callback('connecting');
         else callback('down');
     });
 }

@@ -12,6 +12,7 @@ export function overlay() {
         world: byId('world', HTMLDivElement),
         loading: byId('loading', HTMLDivElement),
         toast: byId('toast', HTMLDivElement),
+        net: byId('net', HTMLDivElement),
         zone: byId('zone', HTMLSpanElement),
         target: byId('target', HTMLElement),
         targetName: byId('tName', HTMLSpanElement),
@@ -70,18 +71,9 @@ export interface Badge {
     set(state: Connection): void;
 }
 
-/** A small pill that says how connected you are, and gets out of the way once you are. */
-export function createBadge(): Badge {
-    const element = document.createElement('div');
-    element.id = 'net';
-    element.className = 'panel';
-    element.setAttribute('role', 'status');
-    element.setAttribute('aria-live', 'polite');
-    const dot = document.createElement('i');
-    dot.setAttribute('aria-hidden', 'true');
-    const text = document.createElement('span');
-    element.append(dot, text);
-    document.body.appendChild(element);
+/** The connection pill: says how connected you are, and gets out of the way once you are. */
+export function createBadge(element: HTMLElement): Badge {
+    const text = element.querySelector('span') ?? element;
     let hide: ReturnType<typeof setTimeout> | undefined;
     const badge: Badge = {
         set(state) {
