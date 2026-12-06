@@ -82,14 +82,16 @@ export default defineConfig({
         staticWorld(),
     ]),
     build: {
-        // The three chunk is the WebGL renderer itself (about 580 kB, 145 kB gzipped) and has no smaller split,
-        // so the limit sits just above it: any chunk past 600 kB, three after an upgrade included, still warns.
-        chunkSizeWarningLimit: 600,
+        // The three chunk is the WebGL renderer and its animation system (about 600 kB, 150 kB gzipped) and has no
+        // smaller split, so the limit sits just above it: any chunk past 620 kB, three after an upgrade included,
+        // still warns.
+        chunkSizeWarningLimit: 620,
         rolldownOptions: {
             output: {
                 // three is most of the world bundle and changes far less often than the world code, so it gets
-                // its own long-cached chunk.
-                codeSplitting: { groups: [{ name: 'three', test: /node_modules[\\/]three[\\/]/ }] },
+                // its own long-cached chunk. Its add-ons stay out of it, so one loaded later (the model loader)
+                // isn't fetched up front with the renderer.
+                codeSplitting: { groups: [{ name: 'three', test: /node_modules[\\/]three[\\/](?!examples[\\/])/ }] },
             },
         },
     },
