@@ -1,0 +1,15 @@
+# Only the Rust sources, migrations, views and public/ go into the image.
+.git
+.github
+.agents
+.env
+.env.*
+target
+node_modules
+public/build
+public/hot
+bootstrap/ssr
+storage
+prototype
+docs
+tests
