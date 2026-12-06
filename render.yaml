@@ -1,0 +1,78 @@
+# Two free web services from the one Dockerfile: the app (the API and channel auth) and Reverb.
+# Render gives each service one public port, so Reverb can't share the app's. Postgres is Neon's
+# free tier (Render's free Postgres expires), and the world page itself is served by Vercel.
+#
+# Values marked `sync: false` are entered in the Dashboard when the Blueprint is created and never
+# live in the repo.
+services:
+    - type: web
+      name: wildspace-app
+      runtime: docker
+      plan: free
+      region: frankfurt
+      healthCheckPath: /up
+      envVars:
+          - key: APP_ENV
+            value: production
+          - key: APP_DEBUG
+            value: 'false'
+          # The public Vercel URL: requests arrive through its rewrites with that host forwarded, and
+          # only that host is trusted.
+          - key: APP_URL
+            value: https://wildspace.vercel.app
+          # In base64: form, from `wildspace key:generate --show`; generateValue's bare key fails boot.
+          - key: APP_KEY
+            sync: false
+          # Neon's direct (unpooled) connection string.
+          - key: DATABASE_URL
+            sync: false
+          # One instance, so the throttle's counters live in memory instead of costing Neon a write
+          # on every API request. They reset when the service sleeps.
+          - key: CACHE_STORE
+            value: memory
+          - key: BROADCAST_CONNECTION
+            value: reverb
+          - key: REVERB_APP_ID
+            value: wildspace
+          - key: REVERB_APP_KEY
+            value: 5f2c9a1e7b3d4086a1c2e3f4b5a69788
+          - key: REVERB_APP_SECRET
+            fromService:
+                type: web
+                name: wildspace-reverb
+                envVarKey: REVERB_APP_SECRET
+          # Free services can't reach each other privately, so broadcasts go to Reverb's public address.
+          - key: REVERB_HOST
+            value: wildspace-reverb.onrender.com
+          - key: REVERB_PORT
+            value: '443'
+          - key: REVERB_SCHEME
+            value: https
+
+    - type: web
+      name: wildspace-reverb
+      runtime: docker
+      plan: free
+      region: frankfurt
+      dockerCommand: ./wildspace reverb:start
+      healthCheckPath: /up
+      envVars:
+          - key: APP_ENV
+            value: production
+          - key: APP_DEBUG
+            value: 'false'
+          - key: APP_KEY
+            sync: false
+          - key: BROADCAST_CONNECTION
+            value: reverb
+          - key: REVERB_APP_ID
+            value: wildspace
+          # Public: it ships in the client bundle as VITE_REVERB_APP_KEY. Hex, because it sits in the
+          # WebSocket path, where base64's `/` breaks the route.
+          - key: REVERB_APP_KEY
+            value: 5f2c9a1e7b3d4086a1c2e3f4b5a69788
+          # openssl rand -hex 32. The app service reads it from here.
+          - key: REVERB_APP_SECRET
+            sync: false
+          - key: REVERB_APP_ACCEPT_CLIENT_EVENTS_FROM
+            value: members
