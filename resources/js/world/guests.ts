@@ -6,10 +6,12 @@ import {
     animate,
     type Critter,
     disposeCritter,
+    type Emote,
     hop,
     isGesture,
     type Locomotion,
     makeCritter,
+    playEmote,
 } from './critter';
 import { SPAWN } from './player';
 import { heightAt, pondDist } from './terrain';
@@ -138,6 +140,17 @@ export function steerGuest(guest: Guest, state: Pick<GuestState, 'x' | 'z' | 'ry
     // The stand-in has no clips, so it hops to show a greeting; a squash shows on either body.
     if (state.action === 'wave' || state.action === 'pet') guest.greet = 0.6;
     else if (state.action === 'plant' || state.action === 'water') guest.squash = 0.25;
+}
+
+/**
+ * Plays an emote another player made, over again even if it is the one already showing: unlike their
+ * movement, every emote they send is news.
+ */
+export function emoteGuest(guest: Guest, emote: Emote): void {
+    // What their movement says they are doing catches up to this, so it does not start the emote a second time.
+    guest.action = emote;
+    playEmote(guest, emote);
+    if (emote === 'wave') guest.greet = 0.6;
 }
 
 /** A guest driven from outside: glide to where it was last seen, facing the way it faces. */

@@ -1,12 +1,14 @@
 import type Echo from 'laravel-echo';
 
 import { addSharedBug, removeBug, returnToJar } from '../bugs';
-import { type Action, ACTIONS, paint } from '../critter';
-import { removeGuest, steerGuest, upsertGuest } from '../guests';
+import { type Action, ACTIONS, type Emote, EMOTES, paint } from '../critter';
+import { type Guest, removeGuest, steerGuest, upsertGuest } from '../guests';
 import { type Motion, motionOf } from '../player';
 import { addPlant, MAX_PLANTS, type PlantState, removePlant, replacePlant, secondsGrown } from '../plants';
+import { MAX_CHAT, nameOf } from '../social/emotes';
+import type { Social } from '../social/social';
 import type { Badge } from '../ui';
-import { isShared, type Sharing, type World } from '../world';
+import { isShared, type Sharing, type Targetable, type World } from '../world';
 import { createApi, type Credentials, HttpError, type ServerBug, type ServerPlant, type WorldSnapshot } from './api';
 import { connectEcho, onSocketState, type SocketState } from './echo';
 import { type Identity, register, storedIdentity } from './guest';
@@ -22,6 +24,9 @@ const RENEW_COOLDOWN_MS = 60_000;
 /** Whispered positions further out than this are nonsense, not somewhere a guest could stand. */
 const WHISPER_REACH = 40;
 const ACTION_NAMES: ReadonlySet<string> = new Set(ACTIONS);
+const EMOTE_NAMES: ReadonlySet<string> = new Set(EMOTES);
+/** The longest name an emote's target may carry, when the target is not a player. */
+const MAX_TARGET = 40;
 
 /** A `presence-world` member, as `src/routes/channels.rs` describes it. */
 interface Member {
@@ -40,10 +45,30 @@ interface MoveWhisper {
     a: string;
 }
 
+/** The `client-chat` whisper: something a player said. Reverb stamps who said it. */
+interface ChatWhisper {
+    t: string;
+}
+
+/** The `client-emote` whisper: an emote a player made. */
+interface EmoteWhisper {
+    e: string;
+    /** A player's member id, or the name of anything else they had selected. */
+    target?: number | string;
+    /** Counts the sender's emotes, so the same emote made twice in a row plays twice. */
+    n: number;
+}
+
+/** Reverb's stamp on a whisper: the presence member who sent it. */
+interface WhisperMetadata {
+    user_id?: string;
+}
+
 type PresenceChannel = ReturnType<Echo<'reverb'>['join']>;
 
 const retryDelay = (attempt: number): number => RETRY_MS[Math.min(attempt, RETRY_MS.length - 1)];
-const guestId = (memberId: number | string): string => `guest-${memberId}`;
+const GUEST_PREFIX = 'guest-';
+const guestId = (memberId: number | string): string => `${GUEST_PREFIX}${memberId}`;
 const colourOf = (hex: string): number => Number.parseInt(hex.slice(1), 16) || 0;
 /** Server timestamps carry microseconds; trimmed to milliseconds, every browser parses them alike. */
 const parseTime = (iso: string): number => Date.parse(iso.replace(/(\.\d{3})\d+/, '$1'));
@@ -61,7 +86,30 @@ function isMoveWhisper(data: unknown): data is MoveWhisper {
     );
 }
 
+function isChatWhisper(data: unknown): data is ChatWhisper {
+    return typeof data === 'object' && data !== null && typeof (data as Partial<ChatWhisper>).t === 'string';
+}
+
+function isEmoteWhisper(data: unknown): data is EmoteWhisper {
+    const w = data as Partial<EmoteWhisper> | null;
+    return (
+        typeof w === 'object' &&
+        w !== null &&
+        typeof w.e === 'string' &&
+        Number.isInteger(w.n) &&
+        (w.target === undefined || typeof w.target === 'number' || typeof w.target === 'string')
+    );
+}
+
+/** Words from someone else, as plain text: no control or direction-flipping characters, trimmed and capped. */
+const clean = (text: string, max: number): string =>
+    text
+        .replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, '')
+        .trim()
+        .slice(0, max);
+
 const isAction = (name: string): name is Action => ACTION_NAMES.has(name);
+const isEmote = (name: string): name is Emote => EMOTE_NAMES.has(name);
 const actionOf = (name: string): Action => (isAction(name) ? name : 'idle');
 
 function sameMotion(a: Motion, b: Motion): boolean {
@@ -78,7 +126,7 @@ function sameMotion(a: Motion, b: Motion): boolean {
  * bugs from `GET /api/world` and their broadcasts, other players from `presence-world` and their
  * whispers. Anything that fails leaves solo play running and is retried.
  */
-export function joinSharedWorld(world: World, badge: Badge): void {
+export function joinSharedWorld(world: World, badge: Badge, social: Social): void {
     let identity: Identity | null = storedIdentity();
     let renewing: Promise<void> | null = null;
     let echo: Echo<'reverb'> | null = null;
@@ -100,6 +148,9 @@ export function joinSharedWorld(world: World, badge: Badge): void {
     let renewedAt = -Infinity;
     let lastMotion: Motion | null = null;
     let whisperNow = false;
+    let emotesSent = 0;
+    /** The last emote count heard from each player, so a whisper heard twice plays once. */
+    const emotesSeen = new Map<string, number>();
 
     const credentials: Credentials = {
         token: () => identity?.token ?? null,
@@ -250,6 +301,18 @@ export function joinSharedWorld(world: World, badge: Badge): void {
                 },
             );
         },
+        said(text) {
+            if (!joined || !channel) return;
+            const payload: ChatWhisper = { t: text };
+            channel.whisper('chat', payload);
+        },
+        emoted(emote, target) {
+            if (!joined || !channel) return;
+            const payload: EmoteWhisper = { e: emote, n: ++emotesSent };
+            const aim = target && wireTarget(target);
+            if (aim !== null) payload.target = aim;
+            channel.whisper('emote', payload);
+        },
     };
 
     // ---------- players ----------
@@ -282,19 +345,58 @@ export function joinSharedWorld(world: World, badge: Badge): void {
 
     function joining(member: Member): void {
         if (member.id === identity?.id) return;
+        // Back after a reload, they count their emotes from the start again.
+        emotesSeen.delete(guestId(member.id));
         upsertMember(member);
         world.toast(`${member.name} wandered in`);
         // They know nothing of where you stand until you say.
         whisperNow = true;
     }
 
-    function moved(data: unknown, metadata?: { user_id?: string }): void {
+    function moved(data: unknown, metadata?: WhisperMetadata): void {
         if (!isMoveWhisper(data)) return;
         // Reverb stamps who sent a whisper; the id in the payload is only a fallback.
         const sender = metadata?.user_id ?? String(data.id);
         if (sender === String(identity?.id)) return;
         const guest = world.guests.get(guestId(sender));
         if (guest) steerGuest(guest, { x: data.x, z: data.z, ry: data.ry, action: actionOf(data.a) });
+    }
+
+    /** A target as a whisper names it: a player by member id, so each screen words it its own way. */
+    function wireTarget(target: Targetable): number | string | null {
+        if (target.type !== 'guest') return nameOf(target);
+        // The solo neighbours are this browser's alone: nobody else could tell who was meant.
+        return target.wanders ? null : Number(target.id.slice(GUEST_PREFIX.length));
+    }
+
+    /** The target a whisper names, worded for this screen; a player who has left is nobody. */
+    function targetName(target: number | string | undefined): string | null {
+        if (typeof target === 'string') return clean(target, MAX_TARGET) || null;
+        if (target === undefined) return null;
+        if (target === identity?.id) return 'you';
+        return world.guests.get(guestId(target))?.name ?? null;
+    }
+
+    /** Who sent a whisper, as Reverb stamped it, among the players shown here. Never the payload's say-so. */
+    function sender(metadata: WhisperMetadata | undefined): Guest | null {
+        const id = metadata?.user_id;
+        if (id === undefined || id === String(identity?.id)) return null;
+        return world.guests.get(guestId(id)) ?? null;
+    }
+
+    function heard(data: unknown, metadata?: WhisperMetadata): void {
+        const speaker = sender(metadata);
+        if (!speaker || !isChatWhisper(data)) return;
+        const text = clean(data.t, MAX_CHAT);
+        if (text) social.hear(speaker, text);
+    }
+
+    function gestured(data: unknown, metadata?: WhisperMetadata): void {
+        const actor = sender(metadata);
+        if (!actor || !isEmoteWhisper(data) || !isEmote(data.e)) return;
+        if (emotesSeen.get(actor.id) === data.n) return;
+        emotesSeen.set(actor.id, data.n);
+        social.see(actor, data.e, targetName(data.target));
     }
 
     function whisper(): void {
@@ -325,11 +427,16 @@ export function joinSharedWorld(world: World, badge: Badge): void {
             .join('world')
             .here(here)
             .joining(joining)
-            .leaving((member: Member) => removeGuest(world, guestId(member.id)))
+            .leaving((member: Member) => {
+                emotesSeen.delete(guestId(member.id));
+                removeGuest(world, guestId(member.id));
+            })
             .listen('PlantPlanted', ({ plant }: { plant: ServerPlant }) => applyPlant(plant, serverNow()))
             .listen('PlantWatered', ({ plant }: { plant: ServerPlant }) => updatePlant(plant, serverNow()))
             .listen('BugReleased', ({ bug }: { bug: ServerBug }) => applyBug(bug, serverNow()))
             .listenForWhisper('move', moved)
+            .listenForWhisper('chat', heard)
+            .listenForWhisper('emote', gestured)
             .error((error: { status?: number } | null) => {
                 joined = false;
                 showStatus();

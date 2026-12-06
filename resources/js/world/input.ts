@@ -8,6 +8,8 @@ export interface Actions {
     jump(): void;
     cycleTarget(): void;
     clearTarget(): void;
+    /** Enter opens the chat box; `/` opens it ready for a command. */
+    openChat(text?: string): void;
     /** A click that didn't drag: the left button selects, the right button interacts. */
     click(clientX: number, clientY: number, button: 'left' | 'right'): void;
 }
@@ -17,8 +19,15 @@ export function bindInput(canvas: HTMLCanvasElement, actions: Actions): Readonly
     const held = new Set<string>();
 
     addEventListener('keydown', (e) => {
+        // Typing in the chat box (or any box) is words, never movement.
         if (e.target instanceof HTMLInputElement) return;
         const k = e.key.toLowerCase();
+        if (k === 'enter' || k === '/') {
+            // Enter on a button you last clicked would press it again: here it is chat.
+            e.preventDefault();
+            if (!e.repeat) actions.openChat(k === '/' ? '/' : undefined);
+            return;
+        }
         if (CAPTURED.has(k)) e.preventDefault();
         held.add(k);
         if (e.repeat) return;

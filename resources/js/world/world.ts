@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 
 import type { Animal } from './animals';
 import type { Bug, BugKind } from './bugs';
+import type { Emote } from './critter';
 import type { Guest } from './guests';
 import type { Landscape } from './landscape';
 import type { Player } from './player';
@@ -55,6 +56,10 @@ export interface Sharing {
     planted(plant: Plant, quiet: boolean): void;
     watered(plant: Plant): void;
     released(bug: Bug): void;
+    /** Something you said in chat. */
+    said(text: string): void;
+    /** An emote you made, at whatever you had selected. */
+    emoted(emote: Emote, target: Targetable | null): void;
 }
 
 /** An id for something made here that the shared world has not numbered yet. */
