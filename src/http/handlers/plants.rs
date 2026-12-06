@@ -3,6 +3,7 @@ use laravel::model::create;
 use laravel::prelude::*;
 use laravel::validation::invalid;
 
+use crate::events::{PlantPlanted, broadcast_to_others};
 use crate::models::{Guest, Plant, PlantSnapshot, Species};
 
 #[laravel::input(fills = Plant)]
@@ -28,5 +29,11 @@ pub async fn store(
 
     let plant = create!(Plant { guest: &guest, ..input }).await?;
 
-    Ok(Created(plant.snapshot(&guest.name, laravel::now().timestamp())))
+    let snapshot = plant.snapshot(&guest.name, laravel::now().timestamp());
+    broadcast_to_others(PlantPlanted {
+        plant: snapshot.clone(),
+    })
+    .await;
+
+    Ok(Created(snapshot))
 }
