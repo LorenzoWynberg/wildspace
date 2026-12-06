@@ -36,7 +36,8 @@ interface MoveWhisper {
     x: number;
     z: number;
     ry: number;
-    a: Action;
+    /** An action; one this client doesn't know, from a newer or older one, shows as idle. */
+    a: string;
 }
 
 type PresenceChannel = ReturnType<Echo<'reverb'>['join']>;
@@ -56,10 +57,12 @@ function isMoveWhisper(data: unknown): data is MoveWhisper {
         [w.x, w.z, w.ry].every((n) => typeof n === 'number' && Number.isFinite(n)) &&
         Math.abs(w.x as number) < WHISPER_REACH &&
         Math.abs(w.z as number) < WHISPER_REACH &&
-        typeof w.a === 'string' &&
-        ACTION_NAMES.has(w.a)
+        typeof w.a === 'string'
     );
 }
+
+const isAction = (name: string): name is Action => ACTION_NAMES.has(name);
+const actionOf = (name: string): Action => (isAction(name) ? name : 'idle');
 
 function sameMotion(a: Motion, b: Motion): boolean {
     return (
@@ -291,12 +294,12 @@ export function joinSharedWorld(world: World, badge: Badge): void {
         const sender = metadata?.user_id ?? String(data.id);
         if (sender === String(identity?.id)) return;
         const guest = world.guests.get(guestId(sender));
-        if (guest) steerGuest(guest, { x: data.x, z: data.z, ry: data.ry, action: data.a });
+        if (guest) steerGuest(guest, { x: data.x, z: data.z, ry: data.ry, action: actionOf(data.a) });
     }
 
     function whisper(): void {
         if (!joined || !channel || !identity) return;
-        const motion = motionOf(world.me, world.elapsed);
+        const motion = motionOf(world.me);
         if (!whisperNow && lastMotion && sameMotion(lastMotion, motion)) return;
         whisperNow = false;
         lastMotion = motion;

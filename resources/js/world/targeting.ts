@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 import { pet } from './animals';
 import { catchBug } from './bugs';
+import { act } from './critter';
 import { facing } from './player';
 import { describePlant, growth, waterPlant } from './plants';
 import { heightAt } from './terrain';
@@ -132,15 +133,16 @@ export function createTargeting(world: World, ui: Overlay): Targeting {
         } else if (t.type === 'bug') {
             world.toast(catchBug(world, t));
         } else if (t.type === 'guest') {
-            world.me.gesture = { action: 'wave', at: world.elapsed };
+            act(world.me, 'wave');
             // A neighbour of the solo valley waves back; a real player answers for themselves.
             if (t.wanders) {
                 t.greet = 0.6;
+                act(t, 'wave');
                 t.wait = Math.max(t.wait, 1.5);
                 world.toast(`${t.name} waves back`);
             } else world.toast(`You wave at ${t.name}`);
         } else {
-            world.me.gesture = { action: 'pet', at: world.elapsed };
+            act(world.me, 'pet');
             world.toast(pet(world, t));
         }
     }

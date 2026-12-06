@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 
-import { type Action, type Critter, type Gesture, makeCritter } from './critter';
+import { type Action, animate, type Critter, type Locomotion, makeCritter } from './critter';
 import { type Solid, walkable } from './landscape';
 import { heightAt } from './terrain';
 
-/** Seconds a gesture shows for before you go back to walking or standing. */
-const GESTURE_SECONDS = 0.6;
+/** At this speed and above you run rather than walk. */
+const RUN_SPEED = 4;
+/** Seconds a gesture shows for at the least, even if you set off straight away. */
+const GESTURE_GRACE = 0.6;
 
 export interface Player extends Critter {
     vy: number;
@@ -14,8 +16,8 @@ export interface Player extends Critter {
     walk: number;
     squash: number;
     moving: boolean;
-    /** The last thing you did, and when (in world seconds). */
-    gesture: { action: Gesture; at: number } | null;
+    /** How you are getting about, as last moved. */
+    gait: Locomotion;
 }
 
 /** Where you are and what you are doing: the state other players mirror. */
@@ -30,15 +32,15 @@ export interface Motion {
 export const SPAWN = { x: 0, z: 2 } as const;
 
 export function createPlayer(scene: THREE.Scene): Player {
-    const me: Player = {
-        ...makeCritter(scene, 0x8fd0a0, 'You', true),
+    // Extended in place, not copied: the critter swaps to its model later, on this same object.
+    const me: Player = Object.assign<Critter, Omit<Player, keyof Critter>>(makeCritter(scene, 0x8fd0a0, 'You', true), {
         vy: 0,
         jump: 0,
         walk: 0,
         squash: 0,
         moving: false,
-        gesture: null,
-    };
+        gait: 'idle',
+    });
     me.g.position.set(SPAWN.x, heightAt(SPAWN.x, SPAWN.z), SPAWN.z);
     me.g.rotation.y = Math.atan2(-6, -11);
     return me;
@@ -47,10 +49,9 @@ export function createPlayer(scene: THREE.Scene): Player {
 export const facing = (me: Player): THREE.Vector3 =>
     new THREE.Vector3(Math.sin(me.g.rotation.y), 0, Math.cos(me.g.rotation.y));
 
-export function motionOf(me: Player, elapsed: number): Motion {
+export function motionOf(me: Player): Motion {
     const { x, z } = me.g.position;
-    const gesture = me.gesture && elapsed - me.gesture.at < GESTURE_SECONDS ? me.gesture.action : null;
-    return { x, z, ry: me.g.rotation.y, action: gesture ?? (me.moving ? 'walk' : 'idle') };
+    return { x, z, ry: me.g.rotation.y, action: me.showing };
 }
 
 export function jump(me: Player): void {
@@ -113,8 +114,14 @@ export function movePlayer(
         } else p.y = y;
     } else p.y = ground;
 
+    me.gait = me.jump > 0 ? 'jump' : moving ? (speed >= RUN_SPEED ? 'run' : 'walk') : 'idle';
+    // Getting about cuts a gesture short, once it has had long enough to be seen.
+    if (me.gait !== 'idle' && me.cue && me.cue.age > GESTURE_GRACE) me.cue = null;
+    animate(me, me.gait, dt);
+
     me.squash = Math.max(0, me.squash - dt * 2);
-    me.bob.position.y = moving && me.jump === 0 ? Math.abs(Math.sin(me.walk * 11)) * 0.16 : 0;
+    // The rigged model steps and bobs in its clips; the stand-in hops along instead.
+    me.bob.position.y = !me.rig && moving && me.jump === 0 ? Math.abs(Math.sin(me.walk * 11)) * 0.16 : 0;
     const sq = me.squash;
     me.bob.scale.set(1 + sq * 0.5, 1 - sq * 0.6, 1 + sq * 0.5);
 }

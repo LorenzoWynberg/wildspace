@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 
+import { act } from './critter';
 import { glowTexture } from './effects';
 import { G, std } from './materials';
 import { heightAt, smooth } from './terrain';
@@ -135,6 +136,7 @@ export function catchBug(world: World, bug: Bug): string {
     if (bug.id !== null) world.caught.add(bug.id);
     world.jar.push(bug.kind);
     world.me.squash = 0.25;
+    act(world.me, 'catch');
     return `Caught a ${bug.name.toLowerCase()}: into the jar it goes`;
 }
 
@@ -154,6 +156,7 @@ export function releaseBug(world: World): string {
     const bug = addReleasedBug(world, kind, home, localId(), mp.clone().setY(mp.y + 0.8));
     world.share?.released(bug);
     world.me.squash = 0.25;
+    act(world.me, 'release');
     if (kind === 'glow') return 'A firefly drifts off to glow nearby';
     return kind === 'bee' ? 'Off it buzzes, toward the nearest flowers' : 'Off it flutters, toward the nearest flowers';
 }

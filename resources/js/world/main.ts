@@ -9,6 +9,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 import { animateAnimal, nearestAnimal, pet, populateAnimals, updateAnimals } from './animals';
 import { buildFireflies, releaseBug, seedBugs, updateBugs } from './bugs';
+import { act } from './critter';
 import { updateEffects } from './effects';
 import { type Guest, NEIGHBOURS, updateGuests, upsertGuest } from './guests';
 import { bindInput } from './input';
@@ -140,7 +141,7 @@ function updateJar(): void {
 function interact(): void {
     const animal = nearestAnimal(world, INTERACT_RADIUS.animal);
     if (animal) {
-        me.gesture = { action: 'pet', at: world.elapsed };
+        act(me, 'pet');
         world.toast(pet(world, animal));
         return;
     }

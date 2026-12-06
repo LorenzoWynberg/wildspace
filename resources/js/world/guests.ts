@@ -1,6 +1,15 @@
 import * as THREE from 'three';
 
-import { type Action, type Critter, makeCritter } from './critter';
+import {
+    act,
+    type Action,
+    animate,
+    type Critter,
+    disposeCritter,
+    isGesture,
+    type Locomotion,
+    makeCritter,
+} from './critter';
 import { SPAWN } from './player';
 import { heightAt, pondDist } from './terrain';
 import { placeTag } from './ui';
@@ -31,7 +40,7 @@ export interface Guest extends Critter {
     /** Counts down while the guest hops to say hello. */
     greet: number;
     greeted: boolean;
-    /** Where a guest driven from outside is facing, and what it is doing. */
+    /** Where a guest driven from outside is facing, and what it last said it was doing. */
     heading: number | null;
     action: Action;
     squash: number;
@@ -84,8 +93,8 @@ export function upsertGuest(world: Stage & Pick<World, 'guests'>, state: GuestSt
     const z = state.z ?? SPAWN.z + (world.rand() - 0.5) * 3;
     critter.g.position.set(x, heightAt(x, z), z);
     if (state.ry !== undefined) critter.g.rotation.y = state.ry;
-    const guest: Guest = {
-        ...critter,
+    // Extended in place, not copied: the critter swaps to its model later, on this same object.
+    const guest: Guest = Object.assign<Critter, Omit<Guest, keyof Critter>>(critter, {
         type: 'guest',
         id: state.id,
         name: state.name,
@@ -98,7 +107,7 @@ export function upsertGuest(world: Stage & Pick<World, 'guests'>, state: GuestSt
         heading: state.ry ?? null,
         action: state.action ?? 'idle',
         squash: 0,
-    };
+    });
     world.entities.set(guest.g, guest);
     world.guests.set(guest.id, guest);
     return guest;
@@ -108,8 +117,7 @@ export function removeGuest(world: Pick<World, 'scene' | 'guests'>, id: string):
     const guest = world.guests.get(id);
     if (!guest) return;
     world.scene.remove(guest.g);
-    guest.body.material.dispose();
-    guest.tag.remove();
+    disposeCritter(guest);
     world.guests.delete(id);
 }
 
@@ -124,8 +132,11 @@ export function steerGuest(guest: Guest, state: Pick<GuestState, 'x' | 'z' | 'ry
     if (state.ry !== undefined) guest.heading = state.ry;
     if (!state.action || state.action === guest.action) return;
     guest.action = state.action;
+    if (isGesture(state.action)) act(guest, state.action);
+    else guest.cue = null;
+    // The stand-in has no clips, so it hops or squashes to show the gesture instead.
     if (state.action === 'wave' || state.action === 'pet') guest.greet = 0.6;
-    else if (state.action === 'plant') guest.squash = 0.25;
+    else if (state.action === 'plant' || state.action === 'water') guest.squash = 0.25;
 }
 
 /** A guest driven from outside: glide to where it was last seen, facing the way it faces. */
@@ -148,9 +159,13 @@ function followRemote(o: Guest, dt: number, t: number): void {
         }
     }
     if (o.heading !== null) turnTo(o.g, o.heading, Math.min(1, dt * 12));
+    // Walking, running and jumping show as said; otherwise it walks while still gliding to where it was seen.
+    const gait: Locomotion = isGesture(o.action) || o.action === 'idle' ? (moving ? 'walk' : 'idle') : o.action;
+    animate(o, gait, dt);
     o.greet = Math.max(0, o.greet - dt);
     o.squash = Math.max(0, o.squash - dt * 2);
-    if (o.greet > 0) o.bob.position.y = Math.abs(Math.sin(o.greet * 15)) * 0.35;
+    if (o.rig) o.bob.position.y = 0;
+    else if (o.greet > 0) o.bob.position.y = Math.abs(Math.sin(o.greet * 15)) * 0.35;
     else if (moving || o.action === 'walk') o.bob.position.y = Math.abs(Math.sin(t * 11)) * 0.16;
     else o.bob.position.y = 0;
     const sq = o.squash;
@@ -192,6 +207,7 @@ function wander(world: World, o: Guest, dt: number): void {
         if (!o.greeted) {
             o.greeted = true;
             o.greet = 0.6;
+            act(o, 'wave');
             world.toast(`${o.name} says hi`);
         }
     } else if (dMe > 5) o.greeted = false;
@@ -200,8 +216,11 @@ function wander(world: World, o: Guest, dt: number): void {
     if (!o.target && o.wait <= 0) o.target = pickWanderTarget(world, o);
     if (o.wait > 0 || !o.target) {
         o.wait -= dt;
-        o.bob.position.y =
-            o.greet > 0 ? Math.abs(Math.sin(o.greet * 15)) * 0.35 : Math.sin(t * 2 + o.speed * 9) * 0.015 + 0.015;
+        animate(o, 'idle', dt);
+        if (o.rig) o.bob.position.y = 0;
+        else
+            o.bob.position.y =
+                o.greet > 0 ? Math.abs(Math.sin(o.greet * 15)) * 0.35 : Math.sin(t * 2 + o.speed * 9) * 0.015 + 0.015;
         return;
     }
     const d = step.copy(o.target).sub(p).setY(0);
@@ -209,6 +228,7 @@ function wander(world: World, o: Guest, dt: number): void {
     if (len < 0.2) {
         o.target = null;
         o.wait = 1.5 + world.rand() * 5;
+        animate(o, 'idle', dt);
         return;
     }
     d.normalize();
@@ -217,10 +237,14 @@ function wander(world: World, o: Guest, dt: number): void {
     if (heightAt(nx, nz) < 0.35) {
         o.target = null;
         o.wait = 0.5;
+        animate(o, 'idle', dt);
         return;
     }
     p.x = nx;
     p.z = nz;
     turnTo(o.g, Math.atan2(d.x, d.z), Math.min(1, dt * 8));
-    o.bob.position.y = Math.abs(Math.sin(t * 9 + o.speed * 5)) * 0.16;
+    // Setting off cuts a gesture short.
+    o.cue = null;
+    animate(o, 'walk', dt);
+    o.bob.position.y = o.rig ? 0 : Math.abs(Math.sin(t * 9 + o.speed * 5)) * 0.16;
 }

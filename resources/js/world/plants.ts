@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
+import { act } from './critter';
 import { dropLeaves, sprinkle } from './effects';
 import { makeTree, type Tree, walkable } from './landscape';
 import { G, M, petal, PETALS, PETAL_NAMES, shadowy, std } from './materials';
@@ -315,7 +316,7 @@ export function plantSeed(world: World): string | null {
     world.share?.planted(plant, false);
     world.me.walk = 0;
     world.me.squash = 0.25;
-    world.me.gesture = { action: 'plant', at: world.elapsed };
+    act(world.me, 'plant');
     if (tree) return 'A sapling! It will grow into a tree';
     return planted === 1 ? 'You planted a seed: watch it sprout' : null;
 }
@@ -325,7 +326,7 @@ export function waterPlant(world: World, plant: Plant): string {
     sprinkle(world, plant.g.position);
     world.share?.watered(plant);
     world.me.squash = 0.2;
-    world.me.gesture = { action: 'plant', at: world.elapsed };
+    act(world.me, 'water');
     return `You watered the ${describePlant(plant, Date.now()).name.toLowerCase()}`;
 }
 
