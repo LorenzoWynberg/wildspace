@@ -1,5 +1,25 @@
-use laravel::broadcast::Channels;
+use laravel::auth::Authenticate;
+use laravel::broadcast::{Channels, Member};
+use laravel::prelude::*;
+use serde_json::json;
 
-pub fn routes(channel: &mut Channels) {
-    channel.private("example-channel", async || true);
+use crate::http::guards::GuestTokens;
+use crate::models::Guest;
+
+/// Echo authorizes with the guest's bearer token, so the endpoint sits outside the `web` group's
+/// session and CSRF, behind the same guard as the API.
+pub fn routes(route: &mut Router) {
+    let mut channel = Channels::default();
+    channel.presence("world", world);
+
+    route
+        .post("/broadcasting/auth", channel)
+        .middleware(Authenticate::via::<GuestTokens>());
+}
+
+async fn world(Authenticated(guest): Authenticated<Guest>) -> laravel::Result<Option<Member>> {
+    Ok(Some(Member::new(
+        guest.id.to_string(),
+        json!({ "id": guest.id, "name": guest.name, "colour": guest.colour() }),
+    )?))
 }
