@@ -1,4 +1,4 @@
-use app::events::{PlantPlanted, PlantWatered};
+use app::events::{BugReleased, PlantPlanted, PlantWatered};
 use laravel::broadcast;
 use laravel::testing::prelude::*;
 
@@ -83,6 +83,30 @@ async fn watering_broadcasts_the_watered_snapshot(app: Application) {
     broadcasts.assert_broadcasted_times::<PlantWatered>(1);
     broadcasts.assert_broadcasted_where::<PlantWatered>(|event| {
         event.channels == ["presence-world"] && event.payload == json!({ "plant": plant })
+    });
+}
+
+#[laravel::test]
+async fn releasing_a_bug_broadcasts_it_to_everyone_else_in_the_world(app: Application) {
+    app.freeze_second();
+    let broadcasts = broadcast::fake();
+    let token = guest_token(&app, "Lore").await;
+
+    let response = app
+        .post("/api/bugs")
+        .token(&token)
+        .header("x-socket-id", "123.456")
+        .json(json!({ "species": "bee", "x": 1.0, "z": 1.0 }))
+        .await;
+    response.assert_created();
+    let bug = response.json();
+
+    broadcasts.assert_broadcasted_times::<BugReleased>(1);
+    broadcasts.assert_broadcasted_where::<BugReleased>(|event| {
+        event.channels == ["presence-world"]
+            && event.payload == json!({ "bug": bug })
+            && event.socket.as_deref() == Some("123.456")
+            && !event.queued
     });
 }
 

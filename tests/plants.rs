@@ -115,3 +115,34 @@ async fn plants_can_be_watered_by_any_guest(app: Application) {
         .assert_ok()
         .assert_json(json!({ "id": id, "stage": 0, "planted_by": "Lore" }));
 }
+
+#[laravel::test]
+async fn plants_near_a_released_bee_grow_half_again_as_fast(app: Application) {
+    app.freeze_second();
+    let token = guest_token(&app, "Lore").await;
+    let plant = |x: f64| {
+        app.post("/api/plants")
+            .token(&token)
+            .json(json!({ "species": "flower", "x": x, "z": 0.0 }))
+    };
+    let buzzed = plant(1.0).await.json()["id"].as_u64().unwrap();
+    let quiet = plant(10.0).await.json()["id"].as_u64().unwrap();
+
+    // Two bees on one plant buzz no faster than one.
+    for _ in 0..2 {
+        app.post("/api/bugs")
+            .token(&token)
+            .json(json!({ "species": "bee", "x": 2.0, "z": 2.0 }))
+            .await
+            .assert_created();
+    }
+
+    app.travel(80.seconds());
+
+    app.get("/api/world").token(&token).await.assert_json(json!({
+        "plants": [
+            { "id": buzzed, "stage": 1, "stage_progress": 0.0 },
+            { "id": quiet, "stage": 0 },
+        ],
+    }));
+}

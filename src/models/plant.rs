@@ -8,6 +8,9 @@ use crate::models::Guest;
 const VALLEY_RADIUS: f64 = 24.0;
 const MIN_SPACING: f64 = 0.8;
 const WATERING_SECONDS: f64 = 10.0 * 60.0;
+/// A bee makes the plants around it grow half again as fast, for this long after it is let go.
+const BEE_SECONDS: i64 = 10 * 60;
+const BEE_SPEEDUP: f64 = 0.5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -17,12 +20,18 @@ pub enum Species {
 }
 
 impl Species {
+    const ALL: [Self; 2] = [Self::Flower, Self::Tree];
+
     /// Seconds each stage lasts before the next; the last stage, one past these, lasts forever.
     pub fn stage_seconds(self) -> &'static [i64] {
         match self {
             Self::Flower => &[2 * 60, 5 * 60],
             Self::Tree => &[5 * 60, 30 * 60, 2 * 60 * 60],
         }
+    }
+
+    fn growing_seconds(self) -> i64 {
+        self.stage_seconds().iter().sum()
     }
 }
 
@@ -65,6 +74,17 @@ impl Plant {
         x.hypot(z) <= VALLEY_RADIUS
     }
 
+    /// The earliest a bee can have been let go and still be speeding up a plant that is growing now.
+    pub fn bees_matter_since(now: Timestamp) -> Timestamp {
+        let longest = Species::ALL
+            .into_iter()
+            .map(Species::growing_seconds)
+            .max()
+            .unwrap_or(0);
+
+        now.minus((longest + BEE_SECONDS).seconds())
+    }
+
     pub async fn is_crowded(x: f64, z: f64) -> laravel::Result<bool> {
         let neighbours = Plant::query()
             .filter(Plant::x.between(x - MIN_SPACING, x + MIN_SPACING))
@@ -88,15 +108,17 @@ impl Plant {
         .await
     }
 
-    fn growth_at(&self, now: Timestamp) -> Growth {
+    fn growth_at(&self, bees: &[Timestamp], now: Timestamp) -> Growth {
         let elapsed = seconds_between(self.created_at, now);
-        let effective = elapsed + self.growth_bonus_ms as f64 / 1000.0 + self.watering_bonus_at(now);
+        let effective =
+            elapsed + self.growth_bonus_ms as f64 / 1000.0 + self.watering_bonus_at(now) + self.bee_bonus_at(bees, now);
 
         growth(self.species, effective)
     }
 
-    pub fn snapshot(&self, planted_by: &str, now: Timestamp) -> PlantSnapshot {
-        let growth = self.growth_at(now);
+    /// The plant as of `now`, sped up by the bees released near it at `bees`.
+    pub fn snapshot(&self, planted_by: &str, bees: &[Timestamp], now: Timestamp) -> PlantSnapshot {
+        let growth = self.growth_at(bees, now);
 
         PlantSnapshot {
             id: self.id,
@@ -114,6 +136,33 @@ impl Plant {
     fn watering_bonus_at(&self, now: Timestamp) -> f64 {
         self.watered_at
             .map_or(0.0, |watered_at| seconds_between(watered_at, now).min(WATERING_SECONDS))
+    }
+
+    /// Extra growth from nearby bees. Bees don't stack with each other: a plant is buzzing or it
+    /// isn't, so overlapping windows count once. They do stack with watering.
+    fn bee_bonus_at(&self, bees: &[Timestamp], now: Timestamp) -> f64 {
+        let elapsed = seconds_between(self.created_at, now);
+        let mut windows: Vec<(f64, f64)> = bees
+            .iter()
+            .map(|&released| {
+                let start = released.duration_since(self.created_at).as_secs_f64();
+                (start.max(0.0), (start + BEE_SECONDS as f64).min(elapsed))
+            })
+            .filter(|(start, end)| end > start)
+            .collect();
+        windows.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+        let mut buzzing = 0.0;
+        let mut covered_until = 0.0_f64;
+        for (start, end) in windows {
+            let start = start.max(covered_until);
+            if end > start {
+                buzzing += end - start;
+                covered_until = end;
+            }
+        }
+
+        buzzing * BEE_SPEEDUP
     }
 }
 
