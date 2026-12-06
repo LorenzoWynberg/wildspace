@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 import { animateAnimal, nearestAnimal, pet, populateAnimals, updateAnimals } from './animals';
-import { buildFireflies, releaseBugs, seedBugs, updateBugs } from './bugs';
+import { buildFireflies, releaseBug, seedBugs, updateBugs } from './bugs';
 import { updateEffects } from './effects';
 import { type Guest, NEIGHBOURS, updateGuests, upsertGuest } from './guests';
 import { bindInput } from './input';
@@ -79,7 +79,8 @@ const world: World = {
     floaters: [],
     drops: [],
     planted: 0,
-    released: 0,
+    jar: [],
+    caught: new Set(),
     elapsed: 0,
     night: 0,
     toast: (message) => toaster.show(message),
@@ -124,8 +125,15 @@ function plant(): void {
 }
 
 function release(): void {
-    world.toast(releaseBugs(world));
-    ui.released.textContent = String(world.released);
+    world.toast(releaseBug(world));
+}
+
+/** The jar fills from a right-click and empties from here or when the shared world turns a bug away. */
+function updateJar(): void {
+    const count = String(world.jar.length);
+    if (ui.jar.textContent === count) return;
+    ui.jar.textContent = count;
+    ui.bugs.disabled = world.jar.length === 0;
 }
 
 /** F: pet whoever is at your feet, otherwise shake the tree you're standing under. */
@@ -146,7 +154,7 @@ ui.interact.addEventListener('click', interact);
 
 const held = bindInput(renderer.domElement, {
     plant,
-    releaseBugs: release,
+    releaseBug: release,
     interact,
     jump: () => jump(me),
     cycleTarget: () => targeting.cycle(),
@@ -238,6 +246,7 @@ renderer.setAnimationLoop((time: number) => {
     placeTag(me.tag, me.g.position, 1.55, camera, rect);
     if (dog.tag) placeTag(dog.tag, dog.g.position, 0.95, camera, rect);
     updateInteractButton();
+    updateJar();
 
     animateTrees(world, dt, camera);
     updateBugs(world, dt);

@@ -1,12 +1,13 @@
 import type Echo from 'laravel-echo';
 
+import { addSharedBug, removeBug, returnToJar } from '../bugs';
 import { type Action, ACTIONS, paint } from '../critter';
 import { removeGuest, steerGuest, upsertGuest } from '../guests';
 import { type Motion, motionOf } from '../player';
 import { addPlant, MAX_PLANTS, type PlantState, removePlant, replacePlant, secondsGrown } from '../plants';
 import type { Badge } from '../ui';
-import type { Sharing, World } from '../world';
-import { createApi, type Credentials, HttpError, type ServerPlant, type WorldSnapshot } from './api';
+import { isShared, type Sharing, type World } from '../world';
+import { createApi, type Credentials, HttpError, type ServerBug, type ServerPlant, type WorldSnapshot } from './api';
 import { connectEcho, onSocketState, type SocketState } from './echo';
 import { type Identity, register, storedIdentity } from './guest';
 
@@ -70,8 +71,8 @@ function sameMotion(a: Motion, b: Motion): boolean {
 }
 
 /**
- * Joins the shared world in the background and keeps the valley in step with it: plants from
- * `GET /api/world` and the plant broadcasts, other players from `presence-world` and their
+ * Joins the shared world in the background and keeps the valley in step with it: plants and released
+ * bugs from `GET /api/world` and their broadcasts, other players from `presence-world` and their
  * whispers. Anything that fails leaves solo play running and is retried.
  */
 export function joinSharedWorld(world: World, badge: Badge): void {
@@ -85,6 +86,8 @@ export function joinSharedWorld(world: World, badge: Badge): void {
     let latestSnapshot = -Infinity;
     /** Server time each shared plant's data was true at: older data never overwrites newer. */
     const freshness = new Map<string, number>();
+    /** Server time each shared bug was last known at: a snapshot taken before that can't take it away. */
+    const bugsSeen = new Map<string, number>();
 
     let socket: SocketState = 'connecting';
     let joined = false;
@@ -166,6 +169,23 @@ export function joinSharedWorld(world: World, badge: Badge): void {
             removePlant(world, id);
             freshness.delete(id);
         }
+        const bugIds = new Set(snapshot.bugs.map((b) => String(b.id)));
+        for (const bug of snapshot.bugs) applyBug(bug, now);
+        for (const [id, at] of bugsSeen) {
+            // Flown off: released too long ago for the snapshot to list it.
+            if (bugIds.has(id) || at > now) continue;
+            const bug = world.bugs.find((b) => b.id === id);
+            if (bug) removeBug(world, bug);
+            bugsSeen.delete(id);
+        }
+    }
+
+    // ---------- bugs ----------
+    function applyBug(bug: ServerBug, at: number): void {
+        const id = String(bug.id);
+        if (world.caught.has(id)) return;
+        bugsSeen.set(id, Math.max(at, bugsSeen.get(id) ?? -Infinity));
+        if (!world.bugs.some((b) => b.id === id)) addSharedBug(world, bug.species, bug.x, bug.z, id);
     }
 
     async function refresh(): Promise<void> {
@@ -192,13 +212,38 @@ export function joinSharedWorld(world: World, badge: Badge): void {
         },
         watered(plant) {
             // A plant still waiting for its id, or one planted offline, only lives here.
-            if (!/^\d+$/.test(plant.id)) return;
+            if (!isShared(plant.id)) return;
             api.post<ServerPlant>(`/api/plants/${plant.id}/water`).then(
                 (shared) => updatePlant(shared, serverNow()),
                 (error: unknown) => {
                     if (!(error instanceof HttpError) || error.status !== 404) return;
                     removePlant(world, plant.id);
                     freshness.delete(plant.id);
+                },
+            );
+        },
+        released(bug) {
+            api.post<ServerBug>('/api/bugs', { species: bug.kind, x: bug.home.x, z: bug.home.z }).then(
+                (shared) => {
+                    const id = String(shared.id);
+                    bugsSeen.set(id, serverNow());
+                    // A snapshot can bring the bug in before this answer does: keep the one already flying.
+                    const twin = world.bugs.find((b) => b.id === id && b !== bug);
+                    if (twin) removeBug(world, twin);
+                    bug.id = id;
+                    // Caught before the server answered, as itself or as the snapshot's copy: it stays caught.
+                    if (bug.g.parent === null) world.caught.add(id);
+                    else if (world.caught.has(id)) removeBug(world, bug);
+                },
+                (error: unknown) => {
+                    // Turned away: back in the jar. Unreachable: it stays, flying in this valley alone.
+                    if (!(error instanceof HttpError) || (error.status !== 422 && error.status !== 429)) return;
+                    if (bug.g.parent !== null) returnToJar(world, bug);
+                    world.toast(
+                        error.status === 429
+                            ? 'Let the last ones settle before you open the jar again'
+                            : (error.firstError() ?? "That bug won't go there"),
+                    );
                 },
             );
         },
@@ -280,6 +325,7 @@ export function joinSharedWorld(world: World, badge: Badge): void {
             .leaving((member: Member) => removeGuest(world, guestId(member.id)))
             .listen('PlantPlanted', ({ plant }: { plant: ServerPlant }) => applyPlant(plant, serverNow()))
             .listen('PlantWatered', ({ plant }: { plant: ServerPlant }) => updatePlant(plant, serverNow()))
+            .listen('BugReleased', ({ bug }: { bug: ServerBug }) => applyBug(bug, serverNow()))
             .listenForWhisper('move', moved)
             .error((error: { status?: number } | null) => {
                 joined = false;
@@ -333,7 +379,8 @@ export function joinSharedWorld(world: World, badge: Badge): void {
         }
         world.share = sharing;
         // Seeds planted before the server answered go out now, so they are not this browser's alone.
-        for (const plant of world.plants) if (!/^\d+$/.test(plant.id)) sharing.planted(plant, true);
+        for (const plant of world.plants) if (!isShared(plant.id)) sharing.planted(plant, true);
+        for (const bug of world.bugs) if (bug.id !== null && !isShared(bug.id)) sharing.released(bug);
         setInterval(() => {
             if (!document.hidden) void refresh().catch(() => undefined);
         }, POLL_MS);

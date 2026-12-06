@@ -1,3 +1,4 @@
+pub mod bugs;
 pub mod guests;
 pub mod plant_waterings;
 pub mod plants;

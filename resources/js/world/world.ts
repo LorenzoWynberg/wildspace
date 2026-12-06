@@ -1,15 +1,15 @@
 import type * as THREE from 'three';
 
 import type { Animal } from './animals';
-import type { Bug } from './bugs';
+import type { Bug, BugKind } from './bugs';
 import type { Guest } from './guests';
 import type { Landscape } from './landscape';
 import type { Player } from './player';
 import type { Plant } from './plants';
 import type { Random } from './terrain';
 
-/** Anything the player can click or Tab to. */
-export type Targetable = Animal | Guest | Plant;
+/** Anything the player can click or Tab to. Bugs are clicked only: Tab would never get past them. */
+export type Targetable = Animal | Guest | Plant | Bug;
 
 /** The fixed valley everything else is placed into. */
 export interface Stage {
@@ -34,9 +34,12 @@ export interface World extends Stage {
     leaves: { m: THREE.Mesh; vy: number; spin: number; life: number }[];
     floaters: { s: THREE.Sprite; life: number }[];
     drops: { m: THREE.Mesh; vy: number; delay: number }[];
-    /** Seeds you have planted and bugs you have released this visit. */
+    /** Seeds you have planted this visit. */
     planted: number;
-    released: number;
+    /** Bugs you have caught and not yet let go, the last caught last. */
+    jar: BugKind[];
+    /** Shared bugs you caught: catching is yours alone, so the shared world must not bring them back. */
+    caught: Set<string>;
     /** Seconds since the world started; drives every idle animation. */
     elapsed: number;
     /** How dark it is, from 0 at day to 1 at night. */
@@ -51,7 +54,13 @@ export interface Sharing {
     /** A plant planted here. `quiet` ones (seeds a shaken tree dropped) fail without telling you. */
     planted(plant: Plant, quiet: boolean): void;
     watered(plant: Plant): void;
+    released(bug: Bug): void;
 }
+
+/** An id for something made here that the shared world has not numbered yet. */
+export const localId = (): string => `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+/** Whether an id is one the shared world gave out, rather than a `localId` still waiting for one. */
+export const isShared = (id: string | null): id is string => id !== null && /^\d+$/.test(id);
 
 export const flatDistance = (a: THREE.Vector3, b: THREE.Vector3): number => Math.hypot(a.x - b.x, a.z - b.z);
 

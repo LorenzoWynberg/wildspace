@@ -1,19 +1,25 @@
 import * as THREE from 'three';
 
 import { pet } from './animals';
+import { catchBug } from './bugs';
 import { facing } from './player';
 import { describePlant, growth, waterPlant } from './plants';
 import { heightAt } from './terrain';
 import type { Overlay } from './ui';
 import { flatDistance, type Targetable, type World } from './world';
 
-/** How close you need to be to pet an animal, wave at a guest or water a plant. */
-const REACH = { animal: 2.2, guest: 5, plant: 2.6 } as const;
-const TOO_FAR = { animal: 'Walk closer to pet', guest: 'Walk closer to wave', plant: 'Walk closer to water' } as const;
-const RING_COLOUR = { animal: 0xf2d14c, guest: 0x5ad16a, plant: 0xf28fb0 } as const;
+/** How close you need to be to pet an animal, wave at a guest, water a plant or catch a bug. */
+const REACH = { animal: 2.2, guest: 5, plant: 2.6, bug: 2.4 } as const;
+const TOO_FAR = {
+    animal: 'Walk closer to pet',
+    guest: 'Walk closer to wave',
+    plant: 'Walk closer to water',
+    bug: 'Walk closer to catch',
+} as const;
+const RING_COLOUR = { animal: 0xf2d14c, guest: 0x5ad16a, plant: 0xf28fb0, bug: 0x7ec4e0 } as const;
 /** How far Tab looks for something to select. */
 const TAB_RANGE = 25;
-const KIND_LABEL = { animal: 'Friendly', guest: 'Player', plant: 'Plant' } as const;
+const KIND_LABEL = { animal: 'Friendly', guest: 'Player', plant: 'Plant', bug: 'Bug' } as const;
 
 export interface Targeting {
     readonly current: Targetable | null;
@@ -21,7 +27,7 @@ export interface Targeting {
     clear(): void;
     /** Tab: the next nearby animal, guest or plant, favouring whatever is in front of you. */
     cycle(): void;
-    /** Right-click: pet the animal, wave at the guest or water the plant. */
+    /** Right-click: pet the animal, wave at the guest, water the plant or catch the bug. */
     engage(): void;
     /** The entity under a screen point, if any. */
     pick(clientX: number, clientY: number, camera: THREE.Camera, canvas: HTMLCanvasElement): Targetable | null;
@@ -43,12 +49,16 @@ export function createTargeting(world: World, ui: Overlay): Targeting {
     const pointer = new THREE.Vector2();
 
     const candidates = (): Targetable[] => [...world.animals, ...world.guests.values(), ...world.plants];
-    // Removing a guest or a plant takes it out of the scene, so a target with no parent is gone.
-    const exists = (t: Targetable): boolean => t.g.parent !== null;
+    // Bees and butterflies hide at night, and a hidden bug can't be clicked.
+    const clickable = (): Targetable[] => [...candidates(), ...world.bugs.filter((bug) => bug.g.visible)];
+    // Removing a guest, a plant or a bug takes it out of the scene, so a target with no parent is gone;
+    // a bug that has hidden for the night is out of reach too.
+    const exists = (t: Targetable): boolean => t.g.parent !== null && (t.type !== 'bug' || t.g.visible);
 
     function ringScale(t: Targetable): number {
         if (t.type === 'animal') return Math.max(0.55, t.sp.len * 1.5);
         if (t.type === 'plant') return t.kind === 'tree' ? 0.9 : 0.5;
+        if (t.type === 'bug') return 0.45;
         return 0.8;
     }
 
@@ -119,6 +129,8 @@ export function createTargeting(world: World, ui: Overlay): Targeting {
         }
         if (t.type === 'plant') {
             world.toast(waterPlant(world, t));
+        } else if (t.type === 'bug') {
+            world.toast(catchBug(world, t));
         } else if (t.type === 'guest') {
             world.me.gesture = { action: 'wave', at: world.elapsed };
             // A neighbour of the solo valley waves back; a real player answers for themselves.
@@ -143,7 +155,7 @@ export function createTargeting(world: World, ui: Overlay): Targeting {
         pointer.set(((clientX - r.left) / r.width) * 2 - 1, (-(clientY - r.top) / r.height) * 2 + 1);
         ray.setFromCamera(pointer, camera);
         const hit = ray.intersectObjects(
-            candidates().map((t) => t.g),
+            clickable().map((t) => t.g),
             true,
         )[0] as THREE.Intersection | undefined;
         for (let o: THREE.Object3D | null = hit?.object ?? null; o; o = o.parent) {

@@ -2,8 +2,10 @@ use laravel::broadcast::{self, Broadcast};
 use laravel::event::Event;
 use laravel::http::StatusCode;
 
+mod bugs;
 mod plants;
 
+pub use bugs::BugReleased;
 pub use plants::{PlantPlanted, PlantWatered};
 
 #[derive(Event)]

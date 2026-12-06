@@ -6,7 +6,7 @@ import { makeTree, type Tree, walkable } from './landscape';
 import { G, M, petal, PETALS, PETAL_NAMES, shadowy, std } from './materials';
 import { facing } from './player';
 import { createRandom, heightAt, smooth } from './terrain';
-import type { World } from './world';
+import { localId, type World } from './world';
 
 export type PlantKind = 'flower' | 'tree';
 
@@ -297,8 +297,6 @@ function plotProblem(world: World, x: number, z: number): string | null {
     if (world.plants.some((p) => Math.hypot(p.x - x, p.z - z) < MIN_SPACING)) return 'Too close to another plant';
     return null;
 }
-
-const localId = (): string => `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 /** Plants a seed just in front of you. Every fifth seed is a sapling that grows into a tree. */
 export function plantSeed(world: World): string | null {
