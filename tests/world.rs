@@ -1,3 +1,5 @@
+use app::models::{Guest, Plant, Species};
+use laravel::model::create;
 use laravel::testing::prelude::*;
 
 async fn guest_token(app: &Application, name: &str) -> String {
@@ -106,15 +108,23 @@ async fn world_plants_grow_twice_as_fast_for_ten_minutes_after_watering(app: App
 #[laravel::test]
 async fn the_world_snapshot_shows_only_the_newest_plants(app: Application) {
     let token = guest_token(&app, "Lore").await;
+    let guest = Guest::first_where(Guest::token_hash.eq(Guest::hash_token(&token)))
+        .await
+        .unwrap()
+        .unwrap();
+    // Seeded directly: planting this many over HTTP would run into the API's rate limit.
     let mut ids = Vec::new();
     for row in 0..15 {
         for column in 0..15 {
-            let response = app
-                .post("/api/plants")
-                .token(&token)
-                .json(json!({ "species": "flower", "x": column as f64 - 7.0, "z": row as f64 - 7.0 }))
-                .await;
-            ids.push(response.json()["id"].as_u64().unwrap());
+            let plant = create!(Plant {
+                guest: &guest,
+                species: Species::Flower,
+                x: column as f64 - 7.0,
+                z: row as f64 - 7.0,
+            })
+            .await
+            .unwrap();
+            ids.push(plant.id);
         }
     }
 
