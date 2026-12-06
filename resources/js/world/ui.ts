@@ -29,6 +29,10 @@ export function overlay() {
         play: byId('play', HTMLButtonElement),
         phase: byId('phase', HTMLSpanElement),
         time: byId('time', HTMLInputElement),
+        chat: byId('chat', HTMLElement),
+        chatLog: byId('chatLog', HTMLOListElement),
+        say: byId('say', HTMLFormElement),
+        sayText: byId('sayText', HTMLInputElement),
     };
 }
 

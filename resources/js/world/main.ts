@@ -17,6 +17,7 @@ import { buildLandscape, type Zone, zoneAt } from './landscape';
 import { createPlayer, jump, movePlayer } from './player';
 import { animateTrees, growPlants, nearestTree, plantSeed, shakeTree } from './plants';
 import { buildClouds, buildStars, createDaylight, DAY_SECONDS, phaseName } from './sky';
+import { createSocial } from './social/social';
 import { createTargeting } from './targeting';
 import { buildIsland, createRandom } from './terrain';
 import { createBadge, createToaster, overlay, placeTag } from './ui';
@@ -117,6 +118,7 @@ applyTime(dayT);
 
 // ---------- actions ----------
 const targeting = createTargeting(world, ui);
+const social = createSocial(world, ui, targeting);
 const INTERACT_RADIUS = { animal: 1.9, tree: 2.6 } as const;
 
 function plant(): void {
@@ -160,6 +162,7 @@ const held = bindInput(renderer.domElement, {
     jump: () => jump(me),
     cycleTarget: () => targeting.cycle(),
     clearTarget: () => targeting.clear(),
+    openChat: (text) => social.open(text),
     click(x, y, button) {
         const entity = targeting.pick(x, y, camera, renderer.domElement);
         if (!entity) return;
@@ -246,6 +249,7 @@ renderer.setAnimationLoop((time: number) => {
     updateGuests(world, dt, camera, rect);
     placeTag(me.tag, me.g.position, 1.55, camera, rect);
     if (dog.tag) placeTag(dog.tag, dog.g.position, 0.95, camera, rect);
+    social.update(dt, camera, rect);
     updateInteractButton();
     updateJar();
 
@@ -264,6 +268,6 @@ setTimeout(() => ui.loading.remove(), 700);
 // The valley is playable before the server answers: the shared world joins in the background.
 const badge = createBadge(ui.net);
 import('./net/sync').then(
-    ({ joinSharedWorld }) => joinSharedWorld(world, badge),
+    ({ joinSharedWorld }) => joinSharedWorld(world, badge, social),
     () => badge.set('offline'),
 );

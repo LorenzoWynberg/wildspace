@@ -18,7 +18,7 @@
             <p>
                 You're the one in the straw hat. W/S walk, A/D turn, Q/E step sideways, Space jumps. Left-click to
                 select, right-click to pet, wave, water or catch a bug in your net, Tab cycles what's nearby, Esc clears. F pets animals or shakes
-                trees. Hold right mouse to look around.
+                trees. Hold right mouse to look around. Enter to chat, and /wave, /dance or /help to emote.
             </p>
         </section>
         <div id="toast" role="status" aria-live="polite"></div>
@@ -30,6 +30,13 @@
             <div class="trow"><span id="tName"></span><span id="tKind"></span></div>
             <div id="tBar"><i id="tFill"></i></div>
             <div id="tNote"></div>
+        </section>
+        <section id="chat" class="panel idle" aria-label="Chat">
+            <ol id="chatLog" aria-live="polite"></ol>
+            <form id="say" hidden>
+                <label for="sayText">Say</label>
+                <input id="sayText" type="text" maxlength="120" autocomplete="off" enterkeyhint="send" placeholder="Say hello, or /help for emotes">
+            </form>
         </section>
         <section id="bar" class="panel">
             <div class="row">
