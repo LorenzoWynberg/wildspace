@@ -3,7 +3,7 @@ const CAPTURED = new Set(['q', 'w', 'e', 'a', 's', 'd', 'arrowup', 'arrowdown', 
 
 export interface Actions {
     plant(): void;
-    releaseBugs(): void;
+    releaseBug(): void;
     interact(): void;
     jump(): void;
     cycleTarget(): void;
@@ -23,7 +23,7 @@ export function bindInput(canvas: HTMLCanvasElement, actions: Actions): Readonly
         held.add(k);
         if (e.repeat) return;
         if (k === '1') actions.plant();
-        else if (k === '2') actions.releaseBugs();
+        else if (k === '2') actions.releaseBug();
         else if (k === 'f' || k === '3') actions.interact();
         else if (k === 'escape') actions.clearTarget();
         else if (k === 'tab') actions.cycleTarget();

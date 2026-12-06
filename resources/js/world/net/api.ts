@@ -11,10 +11,22 @@ export interface ServerPlant {
     updated_at: string;
 }
 
-/** `GET /api/world`: every plant, as of the server's `now`. */
+/** The server's view of a released bug: `BugSnapshot` in src/models/bug.rs. */
+export interface ServerBug {
+    id: number;
+    species: 'butterfly' | 'bee' | 'glow';
+    x: number;
+    z: number;
+    released_by: string;
+    /** ISO 8601, server clock. */
+    released_at: string;
+}
+
+/** `GET /api/world`: the newest plants and the bugs released lately, as of the server's `now`. */
 export interface WorldSnapshot {
     now: string;
     plants: ServerPlant[];
+    bugs: ServerBug[];
 }
 
 /** A failed request, carrying the server's status and body. */

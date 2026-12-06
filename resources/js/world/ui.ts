@@ -25,7 +25,7 @@ export function overlay() {
         interact: byId('interact', HTMLButtonElement),
         interactLabel: byId('ctx', HTMLSpanElement),
         planted: byId('nPlant', HTMLElement),
-        released: byId('nBugs', HTMLElement),
+        jar: byId('nJar', HTMLElement),
         play: byId('play', HTMLButtonElement),
         phase: byId('phase', HTMLSpanElement),
         time: byId('time', HTMLInputElement),

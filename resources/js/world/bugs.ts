@@ -3,11 +3,15 @@ import * as THREE from 'three';
 import { glowTexture } from './effects';
 import { G, std } from './materials';
 import { heightAt, smooth } from './terrain';
-import type { Stage, World } from './world';
+import { localId, type Stage, type World } from './world';
 
 export type BugKind = 'butterfly' | 'bee' | 'glow';
 
 interface BugBase {
+    type: 'bug';
+    /** Wild bugs have none; a released one is `local-…` until the shared world gives it a number. */
+    id: string | null;
+    name: string;
     g: THREE.Group;
     /** The spot the bug circles: a flower patch, or wherever you let it go at night. */
     home: THREE.Vector3;
@@ -22,11 +26,18 @@ export type Bug =
     | (BugBase & { kind: 'glow'; glow: THREE.Sprite })
     | (BugBase & { kind: 'butterfly' | 'bee'; left: THREE.Mesh; right: THREE.Mesh });
 
-/** Released bugs past this many retire, oldest first, so letting bugs go all session can't grind the frame rate down. */
+/**
+ * Released bugs past this many retire, oldest first, so letting bugs go all session can't grind the
+ * frame rate down. `GET /api/world` lists the same number (`MAX_BUGS` in src/http/handlers/world.rs).
+ */
 const MAX_RELEASED = 60;
+const NAMES: Record<BugKind, string> = { butterfly: 'Butterfly', bee: 'Bee', glow: 'Firefly' };
 
 const wingGeometry = new THREE.PlaneGeometry(0.26, 0.2).translate(0.13, 0, 0);
 const WING_COLOURS = [0x8a7fd6, 0xf4a259, 0x7ec4e0, 0xf28fb0];
+// A bug is a few centimetres across: an invisible ball around it gives the pointer something to hit.
+const hitGeometry = new THREE.SphereGeometry(0.35, 8, 6);
+const hitMaterial = new THREE.MeshBasicMaterial({ visible: false });
 
 export function makeBug(
     stage: Stage,
@@ -34,9 +45,11 @@ export function makeBug(
     kind: BugKind,
     home: THREE.Vector3,
     from: THREE.Vector3 | null = null,
+    id: string | null = null,
 ): Bug {
     const g = new THREE.Group();
-    const base = { g, home, from: from ? from.clone() : null, age: 0 };
+    g.add(new THREE.Mesh(hitGeometry, hitMaterial));
+    const base = { type: 'bug' as const, id, name: NAMES[kind], g, home, from: from ? from.clone() : null, age: 0 };
     let bug: Bug;
     if (kind === 'glow') {
         const glow = new THREE.Sprite(
@@ -73,42 +86,79 @@ export function makeBug(
         bug = { ...base, kind, left, right, ph, rad: bee ? 0.6 + stage.rand() * 0.8 : 1.2 + stage.rand() * 2 };
     }
     stage.scene.add(g);
+    stage.entities.set(g, bug);
     bugs.push(bug);
     return bug;
 }
 
-/** Butterflies and bees around the wild flower patches. */
+/** Butterflies and bees around the wild flower patches, and a few fireflies among them. */
 export function seedBugs(stage: Stage, flowerSpots: THREE.Vector3[]): Bug[] {
     const bugs: Bug[] = [];
-    for (let n = 0; n < 14; n++) {
+    for (let n = 0; n < 18; n++) {
         const home = flowerSpots[Math.floor(stage.rand() * flowerSpots.length)] ?? new THREE.Vector3();
-        makeBug(stage, bugs, n >= 9 ? 'bee' : 'butterfly', home);
+        makeBug(stage, bugs, n >= 14 ? 'glow' : n >= 9 ? 'bee' : 'butterfly', home);
     }
     return bugs;
 }
 
-/** By day, bugs head for the nearest flowers, favouring ones you planted; by night, fireflies drift out around you. */
-export function releaseBugs(world: World): string {
-    const mp = world.me.g.position;
-    const from = mp.clone().setY(mp.y + 0.8);
-    const dark = world.night > 0.5;
-    for (let k = 0; k < 3; k++) {
-        let home: THREE.Vector3;
-        if (dark) {
-            const dx = (world.rand() - 0.5) * 6;
-            home = mp.clone().add(new THREE.Vector3(dx, 0, (world.rand() - 0.5) * 6));
-            home.y = heightAt(home.x, home.z);
-        } else home = nearestHome(world, mp);
-        makeBug(world, world.bugs, dark ? 'glow' : k === 2 ? 'bee' : 'butterfly', home, from);
-    }
-    const released = world.bugs.filter((bug) => bug.from !== null);
-    for (const bug of released.slice(0, Math.max(0, released.length - MAX_RELEASED))) {
-        world.scene.remove(bug.g);
-        world.bugs.splice(world.bugs.indexOf(bug), 1);
-    }
-    world.released += 3;
+export function removeBug(world: World, bug: Bug): void {
+    world.scene.remove(bug.g);
+    const at = world.bugs.indexOf(bug);
+    if (at >= 0) world.bugs.splice(at, 1);
+}
+
+/** A bug someone let go, circling `home`; the oldest released ones retire past `MAX_RELEASED`. */
+export function addReleasedBug(
+    world: World,
+    kind: BugKind,
+    home: THREE.Vector3,
+    id: string,
+    from: THREE.Vector3 | null = null,
+): Bug {
+    const bug = makeBug(world, world.bugs, kind, home, from, id);
+    const released = world.bugs.filter((b) => b.id !== null);
+    for (const old of released.slice(0, Math.max(0, released.length - MAX_RELEASED))) removeBug(world, old);
+    return bug;
+}
+
+/** A bug the shared world says someone let go at (x, z). */
+export function addSharedBug(world: World, kind: BugKind, x: number, z: number, id: string): Bug {
+    return addReleasedBug(world, kind, new THREE.Vector3(x, heightAt(x, z), z), id);
+}
+
+/** Right-click with the net: the bug goes into your jar. Catching is yours alone; nobody else's valley changes. */
+export function catchBug(world: World, bug: Bug): string {
+    removeBug(world, bug);
+    if (bug.id !== null) world.caught.add(bug.id);
+    world.jar.push(bug.kind);
     world.me.squash = 0.25;
-    return dark ? 'Fireflies drift out into the night' : 'Off they go, toward the nearest flowers';
+    return `Caught a ${bug.name.toLowerCase()}: into the jar it goes`;
+}
+
+/**
+ * Lets the last bug you caught out of the jar. Butterflies and bees head for the nearest flowers,
+ * favouring ones you planted; a firefly drifts out around you.
+ */
+export function releaseBug(world: World): string {
+    const kind = world.jar.pop();
+    if (!kind) return 'Your jar is empty: right-click a bug to catch it';
+    const mp = world.me.g.position;
+    let home: THREE.Vector3;
+    if (kind === 'glow') {
+        home = mp.clone().add(new THREE.Vector3((world.rand() - 0.5) * 6, 0, (world.rand() - 0.5) * 6));
+        home.y = heightAt(home.x, home.z);
+    } else home = nearestHome(world, mp);
+    const bug = addReleasedBug(world, kind, home, localId(), mp.clone().setY(mp.y + 0.8));
+    world.share?.released(bug);
+    world.me.squash = 0.25;
+    if (kind === 'glow') return 'A firefly drifts off to glow nearby';
+    return kind === 'bee' ? 'Off it buzzes, toward the nearest flowers' : 'Off it flutters, toward the nearest flowers';
+}
+
+/** Puts a bug the shared world turned away back in your jar. */
+export function returnToJar(world: World, bug: Bug): void {
+    removeBug(world, bug);
+    world.jar.push(bug.kind);
 }
 
 function nearestHome(world: World, p: THREE.Vector3): THREE.Vector3 {
