@@ -4,6 +4,9 @@ use laravel::model::model;
 use laravel::time::Timestamp;
 use sha2::{Digest, Sha256};
 
+/// The prototype's critter body colours, handed out by guest id so every client agrees on them.
+const COLOURS: [&str; 6] = ["#f0a35e", "#7ec4e0", "#c99ae0", "#f3d36b", "#f08fa8", "#8fd0a0"];
+
 #[model]
 pub struct Guest {
     pub id: u64,
@@ -17,6 +20,10 @@ pub struct Guest {
 impl Guest {
     pub fn hash_token(token: &str) -> String {
         hex::encode(Sha256::digest(token))
+    }
+
+    pub fn colour(&self) -> &'static str {
+        COLOURS[(self.id % COLOURS.len() as u64) as usize]
     }
 }
 

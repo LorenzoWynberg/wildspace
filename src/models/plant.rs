@@ -43,7 +43,7 @@ pub struct Plant {
     pub guest: BelongsTo<Guest>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct PlantSnapshot {
     pub id: u64,
     pub species: Species,
