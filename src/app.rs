@@ -1,4 +1,5 @@
 use laravel::foundation::ApplicationBuilder;
+use laravel::http::middleware::Throttle;
 use laravel::{Application, inertia, model};
 
 use crate::http::middleware::{HandleInertiaRequests, example_middleware};
@@ -22,10 +23,19 @@ pub fn configure() -> ApplicationBuilder {
                 .health("/up");
         })
         .with_middleware(|middleware, _| {
-            middleware.web(|web| {
-                web.append(inertia::middleware(HandleInertiaRequests))
-                    .append(example_middleware);
-            });
+            // Vercel overwrites X-Forwarded-For with the visitor's address, and Render's proxy adds
+            // Vercel's egress after it. Neither hop has addresses we can list, so every hop is trusted
+            // and the client is the first entry, the one Vercel wrote. A caller that skips Vercel can
+            // forge that entry, which only buys it a fresh throttle counter.
+            middleware
+                .trust_proxies(["0.0.0.0/0", "::/0"])
+                .web(|web| {
+                    web.append(inertia::middleware(HandleInertiaRequests))
+                        .append(example_middleware);
+                })
+                .api(|api| {
+                    api.append(Throttle::per_minute(120));
+                });
         })
 }
 
