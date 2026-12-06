@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Wildspace, a little world</title>
+        {{ vite("resources/js/world/main.ts") }}
+    </head>
+    <body>
+        <div
+            id="world"
+            role="img"
+            aria-label="A small floating island world in 3D. You walk around as a little round character in a straw hat, among forest, hills, a pond, flower meadows, a farm, other guests, friendly animals, butterflies and fireflies."
+        ></div>
+        <div id="loading">Growing the world…</div>
+        <section id="intro" class="panel">
+            <h1>Wildspace</h1>
+            <p>
+                You're the one in the straw hat. W/S walk, A/D turn, Q/E step sideways, Space jumps. Left-click to
+                select, right-click to pet or wave, Tab cycles what's nearby, Esc clears. F pets animals or shakes
+                trees. Hold right mouse to look around.
+            </p>
+        </section>
+        <div id="toast" role="status" aria-live="polite"></div>
+        <section id="status" class="panel">
+            <span id="zone">Meadow</span>
+        </section>
+        <section id="target" class="panel" hidden aria-live="polite">
+            <div class="trow"><span id="tName"></span><span id="tKind"></span></div>
+            <div id="tBar"><i id="tFill"></i></div>
+            <div id="tNote"></div>
+        </section>
+        <section id="bar" class="panel">
+            <div class="row">
+                <button id="plant" type="button">Plant a seed <kbd>1</kbd></button>
+                <button id="bugs" type="button">Release bugs <kbd>2</kbd></button>
+                <button id="interact" type="button" disabled><span id="ctx">Pet / shake</span> <kbd>F</kbd></button>
+                <span class="stats">Planted <b id="nPlant">0</b> · Bugs <b id="nBugs">0</b></span>
+            </div>
+            <div class="row">
+                <button id="play" class="alt" type="button" aria-pressed="true">Pause time</button>
+                <label for="time">Time of day: <span id="phase">Morning</span></label>
+                <input id="time" type="range" min="0" max="1000" value="380">
+            </div>
+        </section>
+    </body>
+</html>

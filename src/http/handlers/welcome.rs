@@ -1,5 +1,7 @@
-use laravel::inertia::{self, Page, props};
+use laravel::prelude::*;
+use laravel::view::View;
 
-pub async fn show() -> Page {
-    inertia::render("Welcome", props! { laravelVersion => laravel::VERSION })
+/// The valley: a canvas the world client mounts into, with no Inertia page around it.
+pub async fn show() -> View {
+    view("world", ())
 }
