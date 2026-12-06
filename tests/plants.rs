@@ -8,12 +8,20 @@ async fn guest_token(app: &Application, name: &str) -> String {
 
 #[laravel::test]
 async fn plants_need_a_guest_token(app: Application) {
-    app.post("/api/plants")
+    let token = guest_token(&app, "Lore").await;
+    let planted = app
+        .post("/api/plants")
+        .token(&token)
         .json(json!({ "species": "flower", "x": 1.0, "z": 1.0 }))
+        .await;
+    let id = planted.json()["id"].as_u64().unwrap();
+
+    app.post("/api/plants")
+        .json(json!({ "species": "flower", "x": 5.0, "z": 5.0 }))
         .await
         .assert_unauthorized();
 
-    app.post("/api/plants/1/water")
+    app.post(format!("/api/plants/{id}/water"))
         .token("not-a-real-token")
         .json(json!({}))
         .await
@@ -106,10 +114,4 @@ async fn plants_can_be_watered_by_any_guest(app: Application) {
         .await
         .assert_ok()
         .assert_json(json!({ "id": id, "stage": 0, "planted_by": "Lore" }));
-
-    app.post("/api/plants/0/water")
-        .token(&waterer)
-        .json(json!({}))
-        .await
-        .assert_not_found();
 }

@@ -7,7 +7,7 @@ use crate::models::Guest;
 
 const VALLEY_RADIUS: f64 = 24.0;
 const MIN_SPACING: f64 = 0.8;
-const WATERING_SECONDS: i64 = 10 * 60;
+const WATERING_SECONDS: f64 = 10.0 * 60.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -35,7 +35,7 @@ pub struct Plant {
     pub z: f64,
     pub watered_at: Option<Timestamp>,
     #[default]
-    pub growth_bonus_seconds: i64,
+    pub growth_bonus_ms: i64,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
@@ -43,7 +43,6 @@ pub struct Plant {
     pub guest: BelongsTo<Guest>,
 }
 
-/// The plant as every client sees it, in the snapshot and in responses alike.
 #[derive(Debug, Serialize)]
 pub struct PlantSnapshot {
     pub id: u64,
@@ -80,25 +79,24 @@ impl Plant {
 
     pub async fn water(&mut self) -> laravel::Result<()> {
         let now = laravel::now().timestamp();
-        let growth_bonus_seconds = self.growth_bonus_seconds + self.watering_bonus_at(now).round() as i64;
+        let growth_bonus_ms = self.growth_bonus_ms + (self.watering_bonus_at(now) * 1000.0).round() as i64;
 
         update!(self {
             watered_at: now,
-            growth_bonus_seconds
+            growth_bonus_ms
         })
         .await
     }
 
     fn growth_at(&self, now: Timestamp) -> Growth {
         let elapsed = seconds_between(self.created_at, now);
-        let effective = elapsed + self.growth_bonus_seconds as f64 + self.watering_bonus_at(now);
+        let effective = elapsed + self.growth_bonus_ms as f64 / 1000.0 + self.watering_bonus_at(now);
 
         growth(self.species, effective)
     }
 
-    /// Requires the `guest` relationship to be loaded.
-    pub fn snapshot(&self) -> PlantSnapshot {
-        let growth = self.growth_at(laravel::now().timestamp());
+    pub fn snapshot(&self, planted_by: &str, now: Timestamp) -> PlantSnapshot {
+        let growth = self.growth_at(now);
 
         PlantSnapshot {
             id: self.id,
@@ -107,16 +105,15 @@ impl Plant {
             z: self.z,
             stage: growth.stage,
             stage_progress: growth.progress,
-            planted_by: self.guest.name.clone(),
+            planted_by: planted_by.to_owned(),
             updated_at: self.updated_at,
         }
     }
 
     /// Extra growth the latest watering has given so far: its window runs at double speed.
     fn watering_bonus_at(&self, now: Timestamp) -> f64 {
-        self.watered_at.map_or(0.0, |watered_at| {
-            seconds_between(watered_at, now).min(WATERING_SECONDS as f64)
-        })
+        self.watered_at
+            .map_or(0.0, |watered_at| seconds_between(watered_at, now).min(WATERING_SECONDS))
     }
 }
 

@@ -13,8 +13,13 @@ pub struct World {
 pub async fn show() -> laravel::Result<Json<World>> {
     let plants = Plant::query().with(Plant::guest).order_by(Plant::id).get().await?;
 
+    let now = laravel::now().timestamp();
+
     Ok(Json(World {
-        now: laravel::now().timestamp(),
-        plants: plants.iter().map(Plant::snapshot).collect(),
+        now,
+        plants: plants
+            .iter()
+            .map(|plant| plant.snapshot(&plant.guest.name, now))
+            .collect(),
     }))
 }

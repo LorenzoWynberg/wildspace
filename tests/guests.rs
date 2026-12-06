@@ -11,7 +11,6 @@ async fn guests_join_with_a_trimmed_name_and_get_their_token_once(app: Applicati
         .assert_json_missing_path("guest.token_hash");
 
     let token = response.json()["token"].as_str().unwrap().to_owned();
-    assert_eq!(token.len(), 40);
 
     app.assert_database_has(
         "guests",

@@ -26,8 +26,7 @@ pub async fn store(
         invalid!(x => "Too close to another plant.", z => "Too close to another plant.");
     }
 
-    let mut plant = create!(Plant { guest: &guest, ..input }).await?;
-    plant.load(Plant::guest).await?;
+    let plant = create!(Plant { guest: &guest, ..input }).await?;
 
-    Ok(Created(plant.snapshot()))
+    Ok(Created(plant.snapshot(&guest.name, laravel::now().timestamp())))
 }
