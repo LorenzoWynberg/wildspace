@@ -320,16 +320,10 @@ input:focus-visible {
 }
 /* Chat: the log sits low on the left, over the valley rather than in a box, and fades when nobody speaks. */
 #chat {
-    position: fixed;
     left: 20px;
     bottom: 156px;
     width: min(360px, calc(100% - 40px));
     padding: 8px;
-    border-radius: 18px;
-    background: var(--glass);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    box-shadow: 0 8px 30px rgba(20, 40, 30, 0.14);
     pointer-events: none;
     transition:
         opacity 0.25s,

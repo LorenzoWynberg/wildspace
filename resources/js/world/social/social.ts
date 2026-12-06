@@ -34,12 +34,11 @@ const heartAt = new THREE.Vector3();
 export function createSocial(world: World, ui: Overlay, targeting: Targeting): Social {
     const log = createLog(ui.chat, ui.chatLog);
     const bubbles = createBubbles();
-    const me = (): Speaker => ({ name: 'You', colour: hex(world.me.color) });
+    const you = (): Speaker => ({ name: 'You', colour: hex(world.me.color) });
     const them = (guest: Guest): Speaker => ({ name: guest.name, colour: hex(guest.color) });
     let saidAt = -Infinity;
     let emotedAt = -Infinity;
 
-    /** A kiss blows a little puff of hearts. */
     function flourish(critter: Critter, emote: Emote): void {
         if (emote !== 'kiss') return;
         for (let k = 0; k < 3; k++) {
@@ -60,7 +59,7 @@ export function createSocial(world: World, ui: Overlay, targeting: Targeting): S
         }
         saidAt = now;
         bubbles.show(world.me, text);
-        log.said(me(), text);
+        log.said(you(), text);
         world.share?.said(text);
         return true;
     }
@@ -76,7 +75,7 @@ export function createSocial(world: World, ui: Overlay, targeting: Targeting): S
         }
         playEmote(world.me, name);
         flourish(world.me, name);
-        log.emoted(me(), describe(name, true, target ? nameOf(target) : null));
+        log.emoted(you(), describe(name, true, target ? nameOf(target) : null));
         world.share?.emoted(name, target);
     }
 
@@ -84,7 +83,7 @@ export function createSocial(world: World, ui: Overlay, targeting: Targeting): S
     function close(): void {
         ui.say.hidden = true;
         log.hold(false);
-        if (document.activeElement === ui.sayText) ui.sayText.blur();
+        ui.sayText.blur();
     }
 
     /** Returns whether the box is done with: false keeps it open with the words still in it. */
@@ -114,11 +113,12 @@ export function createSocial(world: World, ui: Overlay, targeting: Targeting): S
         close();
     });
     ui.sayText.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape') return;
+        // Esc mid-composition belongs to the input method, not to the box.
+        if (e.key !== 'Escape' || e.isComposing) return;
         ui.sayText.value = '';
         close();
     });
-    // Clicking back into the valley puts the box away; what you were typing waits for the next Enter.
+    // Clicking back into the valley puts the box away; what you were typing waits for Enter to bring it back.
     ui.sayText.addEventListener('blur', close);
 
     return {

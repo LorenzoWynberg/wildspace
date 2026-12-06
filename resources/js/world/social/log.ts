@@ -20,7 +20,7 @@ export interface ChatLog {
     hold(open: boolean): void;
 }
 
-/** The chat log: the last few things said and done nearby, every word placed as text and never as HTML. */
+/** The chat log: the last few things said and done in the valley, every word placed as text and never as HTML. */
 export function createLog(panel: HTMLElement, list: HTMLOListElement): ChatLog {
     let open = false;
     let idle: ReturnType<typeof setTimeout> | undefined;

@@ -41,10 +41,10 @@ export type Command =
     | { kind: 'unknown'; name: string }
     | { kind: 'nothing' };
 
-/** The longest a chat message may be, here and on arrival from anyone else. */
+/** The longest a chat message may be, here and on arrival from anyone else; `#sayText`'s maxlength matches. */
 export const MAX_CHAT = 120;
 
-const isEmote = (name: string): name is Emote => (EMOTES as readonly string[]).includes(name);
+export const isEmote = (name: string): name is Emote => (EMOTES as readonly string[]).includes(name);
 
 /** Reads what was typed into the chat box: a slash command, or something to say. */
 export function parse(input: string): Command {
@@ -52,12 +52,11 @@ export function parse(input: string): Command {
     if (!text.startsWith('/')) return text ? { kind: 'say', text: text.slice(0, MAX_CHAT) } : { kind: 'nothing' };
     const name = text.slice(1).split(/\s/, 1)[0].toLowerCase();
     if (!name) return { kind: 'nothing' };
-    if (name === 'help' || name === '?') return { kind: 'help' };
+    if (name === 'help') return { kind: 'help' };
     const emote = isEmote(name) ? name : ALIASES.get(name);
     return emote ? { kind: 'emote', emote } : { kind: 'unknown', name };
 }
 
-/** What `/help` lists. */
 export const HELP = `Emotes: ${EMOTES.map((e) => `/${e}`).join(' ')}. Also /hi, /lol and /nod. Select someone first to aim it at them.`;
 
 /** What follows the name in the log: "wave at Biscuit." after You, "waves at Biscuit." after anyone else. */

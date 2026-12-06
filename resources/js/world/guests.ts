@@ -147,7 +147,7 @@ export function steerGuest(guest: Guest, state: Pick<GuestState, 'x' | 'z' | 'ry
  * movement, every emote they send is news.
  */
 export function emoteGuest(guest: Guest, emote: Emote): void {
-    // What their movement says they are doing catches up to this, so it does not start the emote a second time.
+    // Set ahead of their movement whisper, which carries the same action, so that one does not start it again.
     guest.action = emote;
     playEmote(guest, emote);
     if (emote === 'wave') guest.greet = 0.6;

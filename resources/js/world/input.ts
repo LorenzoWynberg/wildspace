@@ -22,9 +22,11 @@ export function bindInput(canvas: HTMLCanvasElement, actions: Actions): Readonly
         // Typing in the chat box (or any box) is words, never movement.
         if (e.target instanceof HTMLInputElement) return;
         const k = e.key.toLowerCase();
-        if (k === 'enter' || k === '/') {
+        if ((k === 'enter' || k === '/') && !e.ctrlKey && !e.metaKey && !e.altKey) {
             // Enter on a button you last clicked would press it again: here it is chat.
             e.preventDefault();
+            // A key held as the box opens would otherwise keep walking you until it comes up.
+            held.clear();
             if (!e.repeat) actions.openChat(k === '/' ? '/' : undefined);
             return;
         }

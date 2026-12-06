@@ -15,6 +15,7 @@ export interface Bubbles {
     update(dt: number, camera: THREE.Camera, rect: DOMRect): void;
 }
 
+/** Speech bubbles, one per speaker, each following its critter around the screen like a name tag. */
 export function createBubbles(): Bubbles {
     const shown = new Map<Critter, { element: HTMLDivElement; life: number }>();
 

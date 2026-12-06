@@ -1,11 +1,11 @@
 import type Echo from 'laravel-echo';
 
 import { addSharedBug, removeBug, returnToJar } from '../bugs';
-import { type Action, ACTIONS, type Emote, EMOTES, paint } from '../critter';
+import { type Action, ACTIONS, paint } from '../critter';
 import { type Guest, removeGuest, steerGuest, upsertGuest } from '../guests';
 import { type Motion, motionOf } from '../player';
 import { addPlant, MAX_PLANTS, type PlantState, removePlant, replacePlant, secondsGrown } from '../plants';
-import { MAX_CHAT, nameOf } from '../social/emotes';
+import { isEmote, MAX_CHAT, nameOf } from '../social/emotes';
 import type { Social } from '../social/social';
 import type { Badge } from '../ui';
 import { isShared, type Sharing, type Targetable, type World } from '../world';
@@ -24,7 +24,6 @@ const RENEW_COOLDOWN_MS = 60_000;
 /** Whispered positions further out than this are nonsense, not somewhere a guest could stand. */
 const WHISPER_REACH = 40;
 const ACTION_NAMES: ReadonlySet<string> = new Set(ACTIONS);
-const EMOTE_NAMES: ReadonlySet<string> = new Set(EMOTES);
 /** The longest name an emote's target may carry, when the target is not a player. */
 const MAX_TARGET = 40;
 
@@ -55,7 +54,10 @@ interface EmoteWhisper {
     e: string;
     /** A player's member id, or the name of anything else they had selected. */
     target?: number | string;
-    /** Counts the sender's emotes, so the same emote made twice in a row plays twice. */
+    /**
+     * Numbers each emote, so a whisper delivered twice plays once while the same emote made again plays again.
+     * Each page starts somewhere random, so a reloaded tab or a second tab never reuses the last number heard.
+     */
     n: number;
 }
 
@@ -104,12 +106,11 @@ function isEmoteWhisper(data: unknown): data is EmoteWhisper {
 /** Words from someone else, as plain text: no control or direction-flipping characters, trimmed and capped. */
 const clean = (text: string, max: number): string =>
     text
-        .replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, '')
+        .replace(/[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, '')
         .trim()
         .slice(0, max);
 
 const isAction = (name: string): name is Action => ACTION_NAMES.has(name);
-const isEmote = (name: string): name is Emote => EMOTE_NAMES.has(name);
 const actionOf = (name: string): Action => (isAction(name) ? name : 'idle');
 
 function sameMotion(a: Motion, b: Motion): boolean {
@@ -124,7 +125,8 @@ function sameMotion(a: Motion, b: Motion): boolean {
 /**
  * Joins the shared world in the background and keeps the valley in step with it: plants and released
  * bugs from `GET /api/world` and their broadcasts, other players from `presence-world` and their
- * whispers. Anything that fails leaves solo play running and is retried.
+ * whispers: where they are, what they say and the emotes they make. Anything that fails leaves solo
+ * play running and is retried.
  */
 export function joinSharedWorld(world: World, badge: Badge, social: Social): void {
     let identity: Identity | null = storedIdentity();
@@ -148,7 +150,7 @@ export function joinSharedWorld(world: World, badge: Badge, social: Social): voi
     let renewedAt = -Infinity;
     let lastMotion: Motion | null = null;
     let whisperNow = false;
-    let emotesSent = 0;
+    let emotesSent = Math.floor(Math.random() * 1e9);
     /** The last emote count heard from each player, so a whisper heard twice plays once. */
     const emotesSeen = new Map<string, number>();
 
@@ -309,7 +311,7 @@ export function joinSharedWorld(world: World, badge: Badge, social: Social): voi
         emoted(emote, target) {
             if (!joined || !channel) return;
             const payload: EmoteWhisper = { e: emote, n: ++emotesSent };
-            const aim = target && wireTarget(target);
+            const aim = target ? wireTarget(target) : null;
             if (aim !== null) payload.target = aim;
             channel.whisper('emote', payload);
         },
@@ -345,8 +347,6 @@ export function joinSharedWorld(world: World, badge: Badge, social: Social): voi
 
     function joining(member: Member): void {
         if (member.id === identity?.id) return;
-        // Back after a reload, they count their emotes from the start again.
-        emotesSeen.delete(guestId(member.id));
         upsertMember(member);
         world.toast(`${member.name} wandered in`);
         // They know nothing of where you stand until you say.
