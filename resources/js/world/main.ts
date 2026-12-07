@@ -84,6 +84,7 @@ const world: World = {
     jar: [],
     caught: new Set(),
     elapsed: 0,
+    clockOffset: 0,
     night: 0,
     toast: (message) => toaster.show(message),
     share: null,
@@ -187,7 +188,7 @@ resize();
 
 const ZONE_GREETINGS: Partial<Record<Zone, string>> = {
     'Wild Grass': 'Wild Grass: tall, golden and quiet',
-    Farm: 'The farm: say hello to the cows and pigs',
+    Farm: 'The farm: say hello to the cows, pigs, sheep and llamas',
 };
 let zone: Zone | null = null;
 
@@ -234,7 +235,7 @@ renderer.setAnimationLoop((time: number) => {
 
     previous.copy(me.g.position);
     movePlayer(me, land.solids, held, dt, camera, controls.target);
-    updateAnimals(world, dt);
+    updateAnimals(world, dt, now);
     for (const a of animals) animateAnimal(world, a, dt);
     targeting.update(now);
     updateEffects(world, dt);
