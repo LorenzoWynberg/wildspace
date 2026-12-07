@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 import modelUrl from '../../models/critter.glb?url';
 import { G, M, shadowy } from './materials';
+import { crossfade, disposeRig, instantiate, loadModel, type Model, type Rig as ModelRig } from './models';
 import { createTag } from './ui';
 
 /** Getting about: what a character shows while it isn't doing anything in particular. */
@@ -23,7 +23,6 @@ export type Gesture = Exclude<Action, Locomotion>;
 const LOOPS: ReadonlySet<Action> = new Set(['idle', 'walk', 'run', 'jump', 'dance', 'sit']);
 /** How long a gesture shows for while the model, and so its clip lengths, are still loading. */
 const FALLBACK_SECONDS = 0.6;
-const FADE_SECONDS = 0.2;
 /** Playback speed per clip, where the critter's short legs want a quicker step than the clip's. */
 const TIME_SCALE: Partial<Record<Action, number>> = { walk: 1.5, run: 1.25 };
 
@@ -46,11 +45,7 @@ export interface Critter {
     hatted: boolean;
 }
 
-interface Rig {
-    root: THREE.Object3D;
-    mixer: THREE.AnimationMixer;
-    clips: Map<string, THREE.AnimationAction>;
-    current: THREE.AnimationAction | null;
+interface Rig extends ModelRig {
     /** Per-critter copies of the tinted materials; everything else is shared with every other critter. */
     tinted: THREE.MeshStandardMaterial[];
 }
@@ -100,7 +95,7 @@ export function animate(critter: Critter, locomotion: Locomotion, dt: number): v
     const next = critter.cue?.action ?? locomotion;
     if (next !== critter.showing || fresh) {
         critter.showing = next;
-        crossfade(critter, next);
+        show(critter, next);
     }
     critter.rig?.mixer.update(dt);
 }
@@ -110,19 +105,8 @@ export function hop(critter: Critter, height: number): void {
     critter.bob.position.y = critter.rig ? 0 : height;
 }
 
-function crossfade(critter: Critter, action: Action): void {
-    const rig = critter.rig;
-    const next = rig?.clips.get(action);
-    if (!rig || !next) return;
-    const previous = rig.current;
-    next.reset();
-    next.timeScale = TIME_SCALE[action] ?? 1;
-    // Fading in from nothing, or into the clip already showing, would sag toward the bind pose meanwhile.
-    if (previous && previous !== next) {
-        next.fadeIn(FADE_SECONDS).play();
-        previous.fadeOut(FADE_SECONDS);
-    } else next.setEffectiveWeight(1).play();
-    rig.current = next;
+function show(critter: Critter, action: Action): void {
+    if (critter.rig) crossfade(critter.rig, action, TIME_SCALE[action] ?? 1);
 }
 
 // ---------- the procedural stand-in ----------
@@ -181,17 +165,16 @@ function makeFallback(color: THREE.Color, hatted: boolean): THREE.Group {
 
 /** Critters still showing the stand-in, waiting for the model. */
 const waiting = new Set<Critter>();
-let model: { gltf: GLTF; clone: (source: THREE.Object3D) => THREE.Object3D } | null = null;
-let loading: Promise<void> | null = null;
+let model: Model | null = null;
+let loading = false;
 
 /** Loads the rigged model once, in the background; every critter swaps to it as soon as it arrives. */
-function loadModel(): void {
-    loading ??= Promise.all([
-        import('three/examples/jsm/loaders/GLTFLoader.js'),
-        import('three/examples/jsm/utils/SkeletonUtils.js'),
-    ])
-        .then(async ([{ GLTFLoader }, { clone }]) => {
-            model = { gltf: await new GLTFLoader().loadAsync(modelUrl), clone };
+function loadCritter(): void {
+    if (loading) return;
+    loading = true;
+    loadModel(modelUrl)
+        .then((loaded) => {
+            model = loaded;
             for (const critter of waiting) upgrade(critter);
             waiting.clear();
         })
@@ -201,17 +184,12 @@ function loadModel(): void {
 
 function upgrade(critter: Critter): void {
     if (!model) return;
-    const root = model.clone(model.gltf.scene);
+    const rig = instantiate(model, (clip) => LOOPS.has(clip as Action));
+    const root = rig.root;
     root.getObjectByName(critter.hatted ? 'Sprout' : 'Hat')?.removeFromParent();
     const tinted = new Map<THREE.Material, THREE.MeshStandardMaterial>();
     root.traverse((object) => {
         if (!(object instanceof THREE.SkinnedMesh)) return;
-        // It casts on the ground but takes none on itself: at the sun's shadow resolution the brim and the head
-        // would only band the face with jagged stripes.
-        object.castShadow = true;
-        object.receiveShadow = false;
-        // Bounds are the bind pose's, and a raised arm or a hop can leave them: never cull a critter mid-wave.
-        object.frustumCulled = false;
         const materials: THREE.Material[] = Array.isArray(object.material) ? object.material : [object.material];
         const swapped = materials.map((material) => {
             if (material.name !== 'body' && material.name !== 'paw') return material;
@@ -224,25 +202,15 @@ function upgrade(critter: Critter): void {
         });
         object.material = Array.isArray(object.material) ? swapped : swapped[0];
     });
-    const mixer = new THREE.AnimationMixer(root);
-    const clips = new Map<string, THREE.AnimationAction>();
-    for (const clip of model.gltf.animations) {
-        const action = mixer.clipAction(clip);
-        if (!LOOPS.has(clip.name as Action)) {
-            action.setLoop(THREE.LoopOnce, 1);
-            action.clampWhenFinished = true;
-        }
-        clips.set(clip.name, action);
-    }
     if (critter.fallback) {
         critter.bob.remove(critter.fallback);
         disposeFallback(critter.fallback);
         critter.fallback = null;
     }
     critter.bob.add(root);
-    critter.rig = { root, mixer, clips, current: null, tinted: [...tinted.values()] };
+    critter.rig = { ...rig, tinted: [...tinted.values()] };
     tint(critter);
-    crossfade(critter, critter.showing);
+    show(critter, critter.showing);
 }
 
 /** Frees the stand-in's own skin; everything else on it is shared with every other critter. */
@@ -278,7 +246,7 @@ export function makeCritter(
     if (model) upgrade(critter);
     else {
         waiting.add(critter);
-        loadModel();
+        loadCritter();
     }
     return critter;
 }
@@ -290,11 +258,7 @@ export function disposeCritter(critter: Critter): void {
     const rig = critter.rig;
     if (rig) {
         for (const material of rig.tinted) material.dispose();
-        rig.root.traverse((object) => {
-            if (object instanceof THREE.SkinnedMesh) object.skeleton.dispose();
-        });
-        rig.mixer.stopAllAction();
-        rig.mixer.uncacheRoot(rig.root);
+        disposeRig(rig);
     }
     critter.tag.remove();
 }

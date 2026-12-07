@@ -43,6 +43,8 @@ export interface World extends Stage {
     caught: Set<string>;
     /** Seconds since the world started; drives every idle animation. */
     elapsed: number;
+    /** This browser's clock minus the shared world's, so animals wander in step on every screen. 0 while solo. */
+    clockOffset: number;
     /** How dark it is, from 0 at day to 1 at night. */
     night: number;
     toast(message: string): void;
@@ -60,6 +62,8 @@ export interface Sharing {
     said(text: string): void;
     /** An emote you made, at whatever you had selected. */
     emoted(emote: Emote, target: Targetable | null): void;
+    /** An animal you petted. */
+    petted(animal: Animal): void;
 }
 
 /** An id for something made here that the shared world has not numbered yet. */

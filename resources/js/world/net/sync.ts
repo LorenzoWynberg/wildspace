@@ -1,5 +1,6 @@
 import type Echo from 'laravel-echo';
 
+import { type Animal, petFrom } from '../animals';
 import { addSharedBug, removeBug, returnToJar } from '../bugs';
 import { type Action, ACTIONS, paint } from '../critter';
 import { type Guest, removeGuest, steerGuest, upsertGuest } from '../guests';
@@ -61,6 +62,13 @@ interface EmoteWhisper {
     n: number;
 }
 
+/** The `client-pet` whisper: an animal a player petted, by its place in the valley's list. */
+interface PetWhisper {
+    animal: number;
+    /** Numbers each pat, as an emote's `n` does, so a whisper delivered twice plays once. */
+    n: number;
+}
+
 /** Reverb's stamp on a whisper: the presence member who sent it. */
 interface WhisperMetadata {
     user_id?: string;
@@ -103,6 +111,11 @@ function isEmoteWhisper(data: unknown): data is EmoteWhisper {
     );
 }
 
+function isPetWhisper(data: unknown): data is PetWhisper {
+    const w = data as Partial<PetWhisper> | null;
+    return typeof w === 'object' && w !== null && Number.isInteger(w.animal) && Number.isInteger(w.n);
+}
+
 /** Words from someone else, as plain text: no control or direction-flipping characters, trimmed and capped. */
 const clean = (text: string, max: number): string =>
     text
@@ -125,7 +138,7 @@ function sameMotion(a: Motion, b: Motion): boolean {
 /**
  * Joins the shared world in the background and keeps the valley in step with it: plants and released
  * bugs from `GET /api/world` and their broadcasts, other players from `presence-world` and their
- * whispers: where they are, what they say and the emotes they make. Anything that fails leaves solo
+ * whispers: where they are, what they say, the emotes they make and the animals they pet. Anything that fails leaves solo
  * play running and is retried.
  */
 export function joinSharedWorld(world: World, badge: Badge, social: Social): void {
@@ -153,6 +166,9 @@ export function joinSharedWorld(world: World, badge: Badge, social: Social): voi
     let emotesSent = Math.floor(Math.random() * 1e9);
     /** The last emote count heard from each player, so a whisper heard twice plays once. */
     const emotesSeen = new Map<string, number>();
+    let petsSent = Math.floor(Math.random() * 1e9);
+    /** The last pat count heard from each player, likewise. */
+    const petsSeen = new Map<string, number>();
 
     const credentials: Credentials = {
         token: () => identity?.token ?? null,
@@ -215,6 +231,7 @@ export function joinSharedWorld(world: World, badge: Badge, social: Social): voi
         if (!(now >= latestSnapshot)) return;
         latestSnapshot = now;
         clockOffset = receivedAt - now;
+        world.clockOffset = clockOffset;
         // The valley shows the newest plants it has room for; the server lists them oldest first.
         const shown = snapshot.plants.slice(-MAX_PLANTS);
         const ids = new Set(shown.map((p) => String(p.id)));
@@ -315,6 +332,11 @@ export function joinSharedWorld(world: World, badge: Badge, social: Social): voi
             if (aim !== null) payload.target = aim;
             channel.whisper('emote', payload);
         },
+        petted(animal) {
+            if (!joined || !channel) return;
+            const payload: PetWhisper = { animal: animal.id, n: ++petsSent };
+            channel.whisper('pet', payload);
+        },
     };
 
     // ---------- players ----------
@@ -399,6 +421,15 @@ export function joinSharedWorld(world: World, badge: Badge, social: Social): voi
         social.see(actor, data.e, targetName(data.target));
     }
 
+    function patted(data: unknown, metadata?: WhisperMetadata): void {
+        const petter = sender(metadata);
+        if (!petter || !isPetWhisper(data)) return;
+        const animal = world.animals[data.animal] as Animal | undefined;
+        if (!animal || petsSeen.get(petter.id) === data.n) return;
+        petsSeen.set(petter.id, data.n);
+        petFrom(world, animal, petter.g);
+    }
+
     function whisper(): void {
         if (!joined || !channel || !identity) return;
         const motion = motionOf(world.me);
@@ -429,6 +460,7 @@ export function joinSharedWorld(world: World, badge: Badge, social: Social): voi
             .joining(joining)
             .leaving((member: Member) => {
                 emotesSeen.delete(guestId(member.id));
+                petsSeen.delete(guestId(member.id));
                 removeGuest(world, guestId(member.id));
             })
             .listen('PlantPlanted', ({ plant }: { plant: ServerPlant }) => applyPlant(plant, serverNow()))
@@ -437,6 +469,7 @@ export function joinSharedWorld(world: World, badge: Badge, social: Social): voi
             .listenForWhisper('move', moved)
             .listenForWhisper('chat', heard)
             .listenForWhisper('emote', gestured)
+            .listenForWhisper('pet', patted)
             .error((error: { status?: number } | null) => {
                 joined = false;
                 showStatus();
