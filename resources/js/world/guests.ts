@@ -9,6 +9,8 @@ import {
     type Emote,
     hop,
     isGesture,
+    lean,
+    leanFor,
     type Locomotion,
     makeCritter,
     playEmote,
@@ -157,6 +159,8 @@ export function emoteGuest(guest: Guest, emote: Emote): void {
 function followRemote(o: Guest, dt: number, t: number): void {
     const p = o.g.position;
     let moving = false;
+    let vx = 0;
+    let vz = 0;
     if (o.target) {
         const dx = o.target.x - p.x;
         const dz = o.target.z - p.z;
@@ -167,8 +171,10 @@ function followRemote(o: Guest, dt: number, t: number): void {
             p.z = o.target.z;
             o.target = null;
         } else {
-            p.x += (dx / d) * stepLength;
-            p.z += (dz / d) * stepLength;
+            vx = dx / d;
+            vz = dz / d;
+            p.x += vx * stepLength;
+            p.z += vz * stepLength;
             moving = true;
         }
     }
@@ -176,6 +182,11 @@ function followRemote(o: Guest, dt: number, t: number): void {
     // Walking, running and jumping show as said; otherwise it walks while still gliding to where it was seen.
     const gait: Locomotion = isGesture(o.action) || o.action === 'idle' ? (moving ? 'walk' : 'idle') : o.action;
     animate(o, gait, dt);
+    // Their lean is read off which way they glide against which way they face, so the whisper needn't carry it.
+    const ry = o.g.rotation.y;
+    const ahead = vx * Math.sin(ry) + vz * Math.cos(ry);
+    const side = vx * Math.cos(ry) - vz * Math.sin(ry);
+    lean(o, moving ? leanFor(ahead, side) : 0, dt);
     o.greet = Math.max(0, o.greet - dt);
     o.squash = Math.max(0, o.squash - dt * 2);
     if (o.greet > 0) hop(o, Math.abs(Math.sin(o.greet * 15)) * 0.35);

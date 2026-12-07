@@ -9,8 +9,10 @@ const STICK_REACH = 44;
 /** Past this share of the reach, up and down walk and sideways turns. */
 const WALK_AT = 0.35;
 const TURN_AT = 0.3;
-/** Pushed this far sideways, you step aside instead of turning. */
-const STRAFE_AT = 0.85;
+/** Pushed this far along a diagonal, you move diagonally (Q or E) instead of turning. */
+const SLANT_AT = 0.8;
+/** How near a diagonal counts as one, in radians either side of 45°. */
+const SLANT_BAND = Math.PI / 9;
 
 const EMOTE_FACES: Record<Emote, [string, string]> = {
     wave: ['👋', 'Wave'],
@@ -130,7 +132,8 @@ function bindStick(stick: HTMLElement, knob: HTMLElement, held: Set<string>): vo
         const keys: string[] = [];
         if (y < -WALK_AT) keys.push('w');
         else if (y > WALK_AT) keys.push('s');
-        if (Math.abs(x) > STRAFE_AT) keys.push(x < 0 ? 'q' : 'e');
+        const slant = Math.abs(Math.atan2(Math.abs(x), Math.abs(y)) - Math.PI / 4) < SLANT_BAND;
+        if (slant && Math.hypot(x, y) > SLANT_AT) keys.push(x < 0 ? 'q' : 'e');
         else if (Math.abs(x) > TURN_AT) keys.push(x < 0 ? 'a' : 'd');
         for (const key of mine) held.delete(key);
         for (const key of keys) held.add(key);

@@ -705,7 +705,7 @@ button.round svg {
         inset 0 0 0 1.5px light-dark(rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.18)),
         0 8px 24px rgba(20, 40, 30, 0.14);
 }
-/* A faint inner ring: how far to push before you step aside. */
+/* A faint inner ring: how far to push along a diagonal to move diagonally. */
 #stick::before {
     content: '';
     position: absolute;
