@@ -20,7 +20,7 @@ import { buildClouds, buildStars, createDaylight, DAY_SECONDS, phaseName } from 
 import { createSocial } from './social/social';
 import { createTargeting } from './targeting';
 import { buildIsland, createRandom } from './terrain';
-import { createBadge, createToaster, overlay, placeTag } from './ui';
+import { createBadge, createIntro, createToaster, overlay, placeTag } from './ui';
 import type { Stage, Targetable, World } from './world';
 
 const ui = overlay();
@@ -68,6 +68,7 @@ const bugs = seedBugs(stage, land.flowerSpots);
 const fireflies = buildFireflies(stage);
 const stars = buildStars(scene, rand);
 const toaster = createToaster(ui.toast);
+const intro = createIntro(ui.intro, ui.introToggle, matchMedia('(pointer: coarse)').matches);
 
 const world: World = {
     ...stage,
@@ -163,6 +164,7 @@ const held = bindInput(renderer.domElement, {
     jump: () => jump(me),
     cycleTarget: () => targeting.cycle(),
     clearTarget: () => targeting.clear(),
+    toggleIntro: () => intro.toggle(),
     openChat: (text) => social.open(text),
     click(x, y, button) {
         const entity = targeting.pick(x, y, camera, renderer.domElement);

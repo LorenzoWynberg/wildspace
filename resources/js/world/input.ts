@@ -8,6 +8,8 @@ export interface Actions {
     jump(): void;
     cycleTarget(): void;
     clearTarget(): void;
+    /** H folds or opens the intro panel. */
+    toggleIntro(): void;
     /** Enter opens the chat box; `/` opens it ready for a command. */
     openChat(text?: string): void;
     /** A click that didn't drag: the left button selects, the right button interacts. */
@@ -39,6 +41,7 @@ export function bindInput(canvas: HTMLCanvasElement, actions: Actions): Readonly
         else if (k === 'escape') actions.clearTarget();
         else if (k === 'tab') actions.cycleTarget();
         else if (k === ' ') actions.jump();
+        else if (k === 'h') actions.toggleIntro();
     });
     addEventListener('keyup', (e) => held.delete(e.key.toLowerCase()));
     addEventListener('blur', () => held.clear());

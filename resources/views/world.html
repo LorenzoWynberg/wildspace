@@ -14,12 +14,43 @@
         ></div>
         <div id="loading">Growing the world…</div>
         <section id="intro" class="panel">
-            <h1>Wildspace</h1>
-            <p>
-                You're the one in the straw hat. W/S walk, A/D turn, Q/E step sideways, Space jumps. Left-click to
-                select, right-click to pet, wave, water or catch a bug in your net, Tab cycles what's nearby, Esc clears. F pets animals or shakes
-                trees. Hold right mouse to look around. Enter to chat, and /wave, /dance or /help to emote.
-            </p>
+            <h1>
+                <button id="introToggle" type="button" aria-expanded="true" aria-controls="introBody">
+                    Wildspace
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                </button>
+            </h1>
+            <div id="introBody">
+                <div>
+                    <p>You're the one in the straw hat.</p>
+                    <dl class="keys for-keys">
+                        <dt><kbd>W</kbd><kbd>S</kbd></dt>
+                        <dd>walk</dd>
+                        <dt><kbd>A</kbd><kbd>D</kbd></dt>
+                        <dd>turn</dd>
+                        <dt><kbd>Q</kbd><kbd>E</kbd></dt>
+                        <dd>step sideways</dd>
+                        <dt><kbd>Space</kbd></dt>
+                        <dd>jump</dd>
+                        <dt><kbd>Click</kbd><kbd>Tab</kbd></dt>
+                        <dd>select, or cycle what's nearby</dd>
+                        <dt><kbd>Esc</kbd></dt>
+                        <dd>clear the selection</dd>
+                        <dt><kbd>Right-click</kbd></dt>
+                        <dd>pet, wave, water, or catch a bug in your net</dd>
+                        <dt><kbd>F</kbd></dt>
+                        <dd>pet an animal or shake a tree</dd>
+                        <dt><kbd>1</kbd><kbd>2</kbd></dt>
+                        <dd>plant a seed, release a bug</dd>
+                        <dt><kbd>Right-drag</kbd></dt>
+                        <dd>look around; the wheel zooms</dd>
+                        <dt><kbd>Enter</kbd></dt>
+                        <dd>chat; /wave, /dance or /help to emote</dd>
+                        <dt><kbd>H</kbd></dt>
+                        <dd>hide or show this</dd>
+                    </dl>
+                </div>
+            </div>
         </section>
         <div id="toast" role="status" aria-live="polite"></div>
         <section id="status" class="panel">

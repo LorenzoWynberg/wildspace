@@ -11,6 +11,8 @@ export function overlay() {
     return {
         world: byId('world', HTMLDivElement),
         loading: byId('loading', HTMLDivElement),
+        intro: byId('intro', HTMLElement),
+        introToggle: byId('introToggle', HTMLButtonElement),
         toast: byId('toast', HTMLDivElement),
         net: byId('net', HTMLDivElement),
         zone: byId('zone', HTMLSpanElement),
@@ -37,6 +39,36 @@ export function overlay() {
 }
 
 export type Overlay = ReturnType<typeof overlay>;
+
+const INTRO_KEY = 'wildspace:intro';
+
+export interface Intro {
+    toggle(): void;
+}
+
+/** The intro panel, folded or open as you last left it; on a first visit, `folded` decides. */
+export function createIntro(panel: HTMLElement, button: HTMLButtonElement, folded: boolean): Intro {
+    function set(collapsed: boolean): void {
+        panel.classList.toggle('collapsed', collapsed);
+        button.setAttribute('aria-expanded', String(!collapsed));
+    }
+    function toggle(): void {
+        const collapsed = !panel.classList.contains('collapsed');
+        set(collapsed);
+        // Storage can be off (private windows, blocked cookies): the panel still folds, it just forgets.
+        try {
+            localStorage.setItem(INTRO_KEY, collapsed ? 'collapsed' : 'open');
+        } catch {}
+    }
+    let stored: string | null = null;
+    try {
+        stored = localStorage.getItem(INTRO_KEY);
+    } catch {}
+    set(stored === null ? folded : stored === 'collapsed');
+    requestAnimationFrame(() => requestAnimationFrame(() => panel.classList.add('ready')));
+    button.addEventListener('click', toggle);
+    return { toggle };
+}
 
 export interface Toaster {
     show(message: string): void;

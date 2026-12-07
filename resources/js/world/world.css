@@ -48,23 +48,126 @@ body {
     border-radius: 18px;
     box-shadow: 0 8px 30px rgba(20, 40, 30, 0.14);
 }
+/* The intro: the title and the controls, folding down to a pill with just the title. */
 #intro {
     top: 20px;
     left: 20px;
-    padding: 18px 22px;
-    max-width: 360px;
+    width: min(380px, calc(100% - 40px));
+    interpolate-size: allow-keywords;
+    overflow: hidden;
+}
+#intro.collapsed {
+    width: max-content;
 }
 h1 {
     margin: 0;
+}
+#introToggle {
+    width: 100%;
+    min-height: 0;
+    padding: 16px 20px 4px;
+    justify-content: space-between;
+    gap: 12px;
+    background: none;
+    color: var(--ink);
+    border-radius: 18px;
     font:
         600 34px/1.05 Fredoka,
         sans-serif;
-    color: var(--ink);
+}
+#introToggle:active {
+    transform: none;
+}
+#introToggle svg {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: var(--soft);
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transform: rotate(180deg);
+}
+#intro.collapsed #introToggle {
+    padding: 9px 14px 9px 18px;
+    font-size: 22px;
+}
+#intro.collapsed #introToggle svg {
+    transform: none;
+}
+#introBody {
+    display: grid;
+    grid-template-rows: 1fr;
+    /* The list never widens the folded pill. */
+    contain: inline-size;
+}
+#introBody > div {
+    overflow: hidden;
+    padding: 0 20px 16px;
+}
+#intro.collapsed #introBody {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    visibility: hidden;
+}
+#intro.collapsed #introBody > div {
+    padding-bottom: 0;
+}
+/* Only once the page has settled, so a panel that starts folded doesn't fold in front of you. */
+#intro.ready,
+#intro.ready #introToggle,
+#intro.ready #introToggle svg,
+#intro.ready #introBody,
+#intro.ready #introBody > div {
+    transition:
+        width 0.2s ease,
+        padding 0.2s ease,
+        font-size 0.2s ease,
+        transform 0.2s ease,
+        grid-template-rows 0.2s ease,
+        opacity 0.2s ease,
+        visibility 0.2s;
+}
+@media (prefers-reduced-motion: reduce) {
+    #intro.ready,
+    #intro.ready * {
+        transition: none;
+    }
 }
 #intro p {
-    margin: 6px 0 0;
+    margin: 2px 0 10px;
     color: var(--soft);
     font-size: 15px;
+}
+.keys {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: baseline;
+    gap: 5px 12px;
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.35;
+    color: var(--soft);
+}
+.keys dt {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    justify-content: flex-end;
+}
+.keys dd {
+    margin: 0;
+}
+#intro kbd {
+    display: inline-block;
+    min-width: 22px;
+    text-align: center;
+    color: var(--ink);
+    background: light-dark(#fff, rgba(255, 255, 255, 0.1));
+    border: 1px solid light-dark(rgba(31, 43, 28, 0.16), rgba(255, 255, 255, 0.2));
+    box-shadow: 0 1px 0 light-dark(rgba(31, 43, 28, 0.16), rgba(0, 0, 0, 0.3));
+    line-height: 20px;
 }
 #bar {
     left: 50%;
@@ -486,22 +589,20 @@ input:focus-visible {
     }
     #intro {
         left: 12px;
-        right: 12px;
         top: 12px;
-        max-width: none;
-        padding: 12px 14px;
+        width: calc(100% - 24px);
     }
-    #intro p {
-        font-size: 14px;
+    #intro.collapsed {
+        width: max-content;
     }
-    h1 {
+    #introToggle {
         font-size: 26px;
     }
     #bar {
         bottom: 12px;
         width: calc(100% - 24px);
     }
-    kbd,
+    #bar kbd,
     .stats {
         display: none;
     }
