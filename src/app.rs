@@ -2,7 +2,7 @@ use laravel::foundation::ApplicationBuilder;
 use laravel::http::middleware::Throttle;
 use laravel::{Application, inertia, model};
 
-use crate::http::middleware::{HandleInertiaRequests, example_middleware};
+use crate::http::middleware::HandleInertiaRequests;
 use crate::models::User;
 use crate::routes;
 
@@ -33,8 +33,7 @@ pub fn configure() -> ApplicationBuilder {
                 // absolute URLs, so the check only has to keep unrelated hosts out...
                 .trust_hosts(["*.vercel.app", "*.onrender.com"])
                 .web(|web| {
-                    web.append(inertia::middleware(HandleInertiaRequests))
-                        .append(example_middleware);
+                    web.append(inertia::middleware(HandleInertiaRequests));
                 })
                 .api(|api| {
                     api.append(Throttle::per_minute(120));

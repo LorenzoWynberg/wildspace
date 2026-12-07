@@ -55,8 +55,9 @@ The whole API is throttled to 120 requests a minute per client IP.
 - **Client whispers**, accepted only from channel members (`REVERB_APP_ACCEPT_CLIENT_EVENTS_FROM=members`):
   - `client-move` `{id, x, z, ry, a}`: position, heading and current action, about 8 times a second and only
     when something changed;
-  - `client-chat` (the client sends at most 120 characters, one message a second);
-  - `client-emote`, with a sequence number so a repeated emote plays again;
+  - `client-chat` `{t}` (the client sends at most 120 characters, one message a second);
+  - `client-emote` `{e, target?, n}`: the emote, its target as a member id or a name, and a sequence number so
+    a repeated emote plays again;
   - `client-pet` `{animal, n}`: the animal's index in the valley's list.
 - **A failed broadcast never fails the write.** `broadcast_to_others` (`src/events/mod.rs`) reports the error
   and carries on. The publish times out after 2 s (`src/config/broadcasting.rs`), not the framework's default

@@ -1,32 +1,35 @@
 # Laravel for Rust Application
 
-This is a full-stack Laravel for Rust application with an Inertia + React + TypeScript + Tailwind frontend.
+Wildspace is a Laravel for Rust API and Reverb server behind a plain TypeScript Three.js world client. The world page sits outside Inertia; Inertia + React serves only the error page.
 
 ## Project Layout
 
 - `src/app.rs` — Application configuration (`Application::configure()`), migrations, auth, routing, and middleware.
 - `src/routes/` — Route definitions (`web.rs`, `api.rs`, `channels.rs`).
 - `src/http/handlers/` — Request handlers organized by resource.
-- `src/http/middleware/` — Application middleware (including `HandleInertiaRequests`).
+- `src/http/middleware/` — Application middleware (`HandleInertiaRequests`, for the error page).
+- `src/http/guards.rs` — The guest bearer-token guard behind `Authenticated<Guest>`.
 - `src/models/` — Database models and factories.
 - `src/config/` — Application configuration structs.
-- `src/console/` — Console commands.
-- `src/events/` & `src/listeners/` — Application events and listeners.
+- `src/events/` — Broadcast events, grouped by resource. Console commands go in `src/console/` and listeners in `src/listeners/`, when the app needs them.
 - `database/migrations/` — SQL migrations.
-- `resources/js/pages/` — Inertia React page components.
+- `resources/js/world/` — The Three.js world client (entry `main.ts`; `net/` talks to the API and Reverb, `social/` is chat and emotes), served by `resources/views/world.html`.
+- `resources/js/pages/` — Inertia React pages (only the error page).
 - `resources/models/` — glTF models the world client loads (the critter and the farm animals).
 - `art/` — Blender scripts that build those models, with preview sheets.
 - `tests/` — Feature and direct component tests (`#[laravel::test]`).
+- `Dockerfile`, `render.yaml`, `vercel.json` — The live deploy: the app and Reverb on Render, the static world on Vercel.
+- `docs/` — Architecture and game design.
 
 ## Commands
 
 - Run tests: `cargo test` (filter by name, e.g. `cargo test posts`)
 - Run app commands: `laravel <command>` (e.g. `laravel route:list`, `laravel list`, `laravel migrate`), or `cargo run -- <command>` if the `laravel` CLI is not installed
-- Lint Rust: `cargo clippy --all-targets`
+- Lint Rust: `cargo clippy --all-targets -- -D warnings`
 - Format Rust: `cargo fmt`
 - Typecheck frontend: `npm run types:check`
 - Lint/format frontend: `npm run check` / `npm run check:fix`
-- Build frontend assets: `npm run build` (or `npm run build:ssr` for SSR)
+- Build frontend assets: `npm run build` (also writes the static world page Vercel serves)
 
 ## Conventions
 
