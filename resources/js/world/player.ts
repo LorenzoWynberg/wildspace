@@ -58,7 +58,10 @@ export function jump(me: Player): void {
 const dir = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 
-/** Tank controls: W/S walk, A/D turn (the camera turns with you), Q/E move diagonally. */
+/**
+ * Tank controls: W/S walk, A/D turn (the camera turns with you), Q/E move diagonally. Returns whether you
+ * moved forward, Q and E alone included, which is what swings the camera back behind you.
+ */
 export function movePlayer(
     me: Player,
     solids: Solid[],
@@ -66,7 +69,7 @@ export function movePlayer(
     dt: number,
     camera: THREE.Camera,
     pivot: THREE.Vector3,
-): void {
+): boolean {
     const key = (...names: string[]): number => (names.some((n) => held.has(n)) ? 1 : 0);
     const turn = key('a', 'arrowleft') - key('d', 'arrowright');
     if (turn) {
@@ -120,4 +123,5 @@ export function movePlayer(
     hop(me, moving && me.jump === 0 ? Math.abs(Math.sin(me.walk * 11)) * 0.16 : 0);
     const sq = me.squash;
     me.bob.scale.set(1 + sq * 0.5, 1 - sq * 0.6, 1 + sq * 0.5);
+    return moving && ahead > 0;
 }

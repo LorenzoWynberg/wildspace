@@ -52,6 +52,10 @@ Object.assign(controls, {
 });
 // Left click selects; the right button orbits the camera, the wheel zooms.
 controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+// A right-drag or a finger on the valley: the camera is yours, and doesn't swing back behind you meanwhile.
+let orbiting = false;
+controls.addEventListener('start', () => (orbiting = true));
+controls.addEventListener('end', () => (orbiting = false));
 
 // Build order is layout: every pass below draws from the same seeded generator in turn.
 const rand = createRandom(7);
@@ -256,6 +260,25 @@ function updateInteractButton(): void {
     if (touch.active) touch.setDeed(touchDeed(reach));
 }
 
+/** Seconds of walking forward before the camera swings back behind you, and how quickly it swings. */
+const FOLLOW_AFTER = 0.5;
+const FOLLOW_RATE = 6;
+const UP = new THREE.Vector3(0, 1, 0);
+const offset = new THREE.Vector3();
+let advancingFor = 0;
+
+/** After you've looked around, walking on swings the camera back behind you; pitch and zoom stay as you left them. */
+function followBehind(advancing: boolean, dt: number): void {
+    advancingFor = advancing && !orbiting ? advancingFor + dt : 0;
+    if (advancingFor < FOLLOW_AFTER) return;
+    offset.copy(camera.position).sub(controls.target);
+    const behind = me.g.rotation.y + Math.PI;
+    const yaw = Math.atan2(offset.x, offset.z);
+    const gap = Math.atan2(Math.sin(behind - yaw), Math.cos(behind - yaw));
+    offset.applyAxisAngle(UP, gap * (1 - Math.exp(-FOLLOW_RATE * dt)));
+    camera.position.copy(controls.target).add(offset);
+}
+
 const timer = new THREE.Timer();
 timer.connect(document);
 const previous = new THREE.Vector3();
@@ -276,7 +299,7 @@ renderer.setAnimationLoop((time: number) => {
     clouds.rotation.y += dt * 0.012;
 
     previous.copy(me.g.position);
-    movePlayer(me, land.solids, held, dt, camera, controls.target);
+    const advancing = movePlayer(me, land.solids, held, dt, camera, controls.target);
     updateAnimals(world, dt, now);
     for (const a of animals) animateAnimal(world, a, dt);
     targeting.update(now);
@@ -288,6 +311,7 @@ renderer.setAnimationLoop((time: number) => {
     camera.position.add(moved);
     controls.target.add(moved);
     controls.target.y += (me.g.position.y + 0.6 - controls.target.y) * Math.min(1, dt * 5);
+    followBehind(advancing, dt);
 
     updateGuests(world, dt, camera, rect);
     placeTag(me.tag, me.g.position, 1.55, camera, rect);
