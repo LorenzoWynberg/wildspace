@@ -599,9 +599,6 @@ input:focus-visible {
         top: 12px;
         width: calc(100% - 24px);
     }
-    #intro.collapsed {
-        width: max-content;
-    }
     #introToggle {
         font-size: 26px;
     }
@@ -637,8 +634,9 @@ input:focus-visible {
     }
 }
 
-/* ---------- touch: a stick bottom-left, the action buttons bottom-right, everything else out of their way ---------- */
+/* Touch: a stick bottom-left, the action buttons bottom-right, everything else out of their way. */
 html.touch {
+    /* Margins clear of the notch and the home bar: top, right, bottom, left. */
     --st: max(12px, env(safe-area-inset-top));
     --sr: max(12px, env(safe-area-inset-right));
     --sb: max(10px, env(safe-area-inset-bottom));
@@ -656,7 +654,6 @@ html.touch input {
     -webkit-user-select: text;
     user-select: text;
 }
-#touch[hidden],
 #emotes[hidden] {
     display: none;
 }
@@ -772,6 +769,7 @@ button.round svg {
     background: light-dark(rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.08));
     color: var(--ink);
     font-size: 12px;
+    text-transform: capitalize;
 }
 #emotes span {
     font-size: 24px;

@@ -19,7 +19,7 @@ import { animateTrees, growPlants, nearestTree, plantSeed, shakeTree } from './p
 import { buildClouds, buildStars, createDaylight, DAY_SECONDS, phaseName } from './sky';
 import { createSocial } from './social/social';
 import { createTargeting } from './targeting';
-import { bindTouch, coarsePointer, type Deed } from './touch';
+import { bindTouch, type ButtonAction, coarsePointer } from './touch';
 import { buildIsland, createRandom } from './terrain';
 import { createBadge, createIntro, createToaster, overlay, placeTag } from './ui';
 import type { Stage, Targetable, World } from './world';
@@ -74,7 +74,7 @@ const bugs = seedBugs(stage, land.flowerSpots);
 const fireflies = buildFireflies(stage);
 const stars = buildStars(scene, rand);
 const toaster = createToaster(ui.toast);
-const intro = createIntro(ui.intro, ui.introToggle, coarsePointer);
+const toggleIntro = createIntro(ui.intro, ui.introToggle, coarsePointer);
 
 const world: World = {
     ...stage,
@@ -166,7 +166,7 @@ function interact(): void {
 }
 
 /** The touch action button: the selection when it's in reach, else what F reaches, else the selection from afar. */
-function touchDeed({ animal, tree }: ReturnType<typeof nearby>): (Deed & { run(): void }) | null {
+function buttonAction({ animal, tree }: ReturnType<typeof nearby>): (ButtonAction & { run(): void }) | null {
     const offer = targeting.offer();
     if (offer?.near) return { verb: offer.verb, ready: true, run: () => targeting.engage() };
     if (animal ?? tree) return { verb: animal ? 'Pet' : 'Shake', ready: true, run: interact };
@@ -177,11 +177,21 @@ ui.plant.addEventListener('click', plant);
 ui.bugs.addEventListener('click', release);
 ui.interact.addEventListener('click', interact);
 
-/** Around a tap, a fingertip wide: a fingertip covers more than the one pixel a mouse points at. */
-const FINGERTIP = [0, 0, 12, 0, -12, 0, 0, 12, 0, -12, 9, 9, -9, 9, 9, -9, -9, -9];
+/** Where to look around a tap, in pixels: a fingertip covers more than the one pixel a mouse points at. */
+const TAP_OFFSETS = [
+    [0, 0],
+    [12, 0],
+    [-12, 0],
+    [0, 12],
+    [0, -12],
+    [9, 9],
+    [-9, 9],
+    [9, -9],
+    [-9, -9],
+] as const;
 function pickUnderFinger(x: number, y: number): Targetable | null {
-    for (let k = 0; k < FINGERTIP.length; k += 2) {
-        const entity = targeting.pick(x + FINGERTIP[k], y + FINGERTIP[k + 1], camera, renderer.domElement);
+    for (const [dx, dy] of TAP_OFFSETS) {
+        const entity = targeting.pick(x + dx, y + dy, camera, renderer.domElement);
         if (entity) return entity;
     }
     return null;
@@ -194,7 +204,7 @@ const held = bindInput(renderer.domElement, {
     jump: () => jump(me),
     cycleTarget: () => targeting.cycle(),
     clearTarget: () => targeting.clear(),
-    toggleIntro: () => intro.toggle(),
+    toggleIntro,
     openChat: (text) => social.open(text),
     click(x, y, button) {
         const entity = button === 'tap' ? pickUnderFinger(x, y) : targeting.pick(x, y, camera, renderer.domElement);
@@ -209,7 +219,7 @@ const held = bindInput(renderer.domElement, {
 });
 
 const touch = bindTouch(ui, held, {
-    act: () => touchDeed(nearby())?.run(),
+    act: () => buttonAction(nearby())?.run(),
     jump: () => jump(me),
     plant,
     releaseBug: release,
@@ -248,8 +258,8 @@ function updateZone(): void {
 }
 
 function updateInteractButton(): void {
-    const reach = nearby();
-    const { animal, tree } = reach;
+    const near = nearby();
+    const { animal, tree } = near;
     let label = 'Pet / shake';
     if (animal) label = animal === dog ? 'Pet Biscuit' : `Pet the ${animal.kind}`;
     else if (tree) label = 'Shake tree';
@@ -257,7 +267,7 @@ function updateInteractButton(): void {
     const ready = Boolean(animal ?? tree);
     ui.interact.disabled = !ready;
     ui.interact.classList.toggle('ready', ready);
-    if (touch.active) touch.setDeed(touchDeed(reach));
+    if (touch.active) touch.setAction(buttonAction(near));
 }
 
 /** Seconds of walking forward before the camera swings back behind you, and how quickly it swings. */

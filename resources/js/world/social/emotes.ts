@@ -27,6 +27,21 @@ const PHRASES: Record<Emote, Phrase> = {
     no: { you: 'shake your head', they: 'shakes their head', to: 'at' },
 };
 
+/** The face each emote wears on the touch emote grid. */
+export const EMOTE_FACES: Record<Emote, string> = {
+    wave: '👋',
+    salute: '🫡',
+    kiss: '😘',
+    dance: '💃',
+    cheer: '🙌',
+    sit: '🪑',
+    bow: '🙇',
+    laugh: '😂',
+    hug: '🤗',
+    yes: '👍',
+    no: '🙅',
+};
+
 /** Other names players reach for. */
 const ALIASES: ReadonlyMap<string, Emote> = new Map([
     ['hi', 'wave'],

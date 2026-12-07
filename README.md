@@ -170,7 +170,8 @@ badge reads offline and plants sync through a 20 s poll.
 | Right mouse drag, wheel | Look around, zoom; walking on swings the camera back behind you |
 
 On a phone or tablet the valley shows touch controls instead: a stick to walk and turn, a drag to look around,
-a pinch to zoom, a tap to select, and a big button that pets, waves, waters, catches or shakes.
+a pinch to zoom, a tap to select, a big button that pets, waves, waters, catches or shakes, and buttons to jump,
+plant, release a bug, chat and pick an emote.
 
 ### Tests and checks
 

@@ -52,14 +52,10 @@ export function overlay() {
 
 export type Overlay = ReturnType<typeof overlay>;
 
-const INTRO_KEY = 'wildspace:intro';
+const INTRO_KEY = 'wildspace.intro';
 
-export interface Intro {
-    toggle(): void;
-}
-
-/** The intro panel, folded or open as you last left it; on a first visit, `folded` decides. */
-export function createIntro(panel: HTMLElement, button: HTMLButtonElement, folded: boolean): Intro {
+/** The intro panel, folded or open as you last left it; on a first visit, `foldedFirst` decides. Returns its toggle. */
+export function createIntro(panel: HTMLElement, button: HTMLButtonElement, foldedFirst: boolean): () => void {
     function set(collapsed: boolean): void {
         panel.classList.toggle('collapsed', collapsed);
         button.setAttribute('aria-expanded', String(!collapsed));
@@ -76,10 +72,11 @@ export function createIntro(panel: HTMLElement, button: HTMLButtonElement, folde
     try {
         stored = localStorage.getItem(INTRO_KEY);
     } catch {}
-    set(stored === null ? folded : stored === 'collapsed');
+    set(stored === null ? foldedFirst : stored === 'collapsed');
+    // Transitions only from the frame after the first paint, so a panel that starts folded doesn't fold on load.
     requestAnimationFrame(() => requestAnimationFrame(() => panel.classList.add('ready')));
     button.addEventListener('click', toggle);
-    return { toggle };
+    return toggle;
 }
 
 export interface Toaster {

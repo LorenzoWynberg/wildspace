@@ -59,8 +59,8 @@ const dir = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 
 /**
- * Tank controls: W/S walk, A/D turn (the camera turns with you), Q/E move diagonally. Returns whether you
- * moved forward, Q and E alone included, which is what swings the camera back behind you.
+ * Tank controls: W/S walk, A/D turn (the camera turns with you), Q/E move diagonally. Returns whether you're
+ * heading forward, Q and E alone included, even into a wall: that is what swings the camera back behind you.
  */
 export function movePlayer(
     me: Player,
@@ -117,11 +117,11 @@ export function movePlayer(
     // A gesture gets long enough to be seen before setting off cuts it short.
     if (gait !== 'idle' && me.cue && me.cue.age > GESTURE_GRACE) me.cue = null;
     animate(me, gait, dt);
-    lean(me, moving ? leanFor(ahead, side) : 0, dt);
+    lean(me, leanFor(ahead, side), dt);
 
     me.squash = Math.max(0, me.squash - dt * 2);
     hop(me, moving && me.jump === 0 ? Math.abs(Math.sin(me.walk * 11)) * 0.16 : 0);
     const sq = me.squash;
     me.bob.scale.set(1 + sq * 0.5, 1 - sq * 0.6, 1 + sq * 0.5);
-    return moving && ahead > 0;
+    return ahead > 0;
 }

@@ -41,7 +41,7 @@ export function bindInput(canvas: HTMLCanvasElement, actions: Actions): Set<stri
         else if (k === 'escape') actions.clearTarget();
         else if (k === 'tab') actions.cycleTarget();
         else if (k === ' ') actions.jump();
-        else if (k === 'h') actions.toggleIntro();
+        else if (k === 'h' && !e.ctrlKey && !e.metaKey && !e.altKey) actions.toggleIntro();
     });
     addEventListener('keyup', (e) => held.delete(e.key.toLowerCase()));
     addEventListener('blur', () => held.clear());

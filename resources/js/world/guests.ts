@@ -182,11 +182,12 @@ function followRemote(o: Guest, dt: number, t: number): void {
     // Walking, running and jumping show as said; otherwise it walks while still gliding to where it was seen.
     const gait: Locomotion = isGesture(o.action) || o.action === 'idle' ? (moving ? 'walk' : 'idle') : o.action;
     animate(o, gait, dt);
-    // Their lean is read off which way they glide against which way they face, so the whisper needn't carry it.
+    // Their lean is read off which way they glide against which way they face, so the whisper needn't carry it;
+    // held to a diagonal, since mid-turn the two disagree and nobody moves sideways any more.
     const ry = o.g.rotation.y;
     const ahead = vx * Math.sin(ry) + vz * Math.cos(ry);
     const side = vx * Math.cos(ry) - vz * Math.sin(ry);
-    lean(o, moving ? leanFor(ahead, side) : 0, dt);
+    lean(o, THREE.MathUtils.clamp(leanFor(ahead, side), -Math.PI / 4, Math.PI / 4), dt);
     o.greet = Math.max(0, o.greet - dt);
     o.squash = Math.max(0, o.squash - dt * 2);
     if (o.greet > 0) hop(o, Math.abs(Math.sin(o.greet * 15)) * 0.35);
