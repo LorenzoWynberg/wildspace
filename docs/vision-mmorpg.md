@@ -20,7 +20,7 @@ coast. Danger and rewards rise from the centre outward.
 
 | Zone | Danger | What it is for | Main animals |
 | --- | --- | --- | --- |
-| Hearthmeadow | Safe | Village hub, farms, pets, trading, starter quests | Dogs, cats, rabbits, cows, pigs |
+| Hearthmeadow | Safe | Village hub, farms, pets, trading, starter quests | Dogs, cats, rabbits, cows, pigs, sheep, llamas |
 | Mirror Lake and Shell Coast | Low | Fishing, shells, reeds, water plants | Ducks, frogs, crabs |
 | Whisperwood | Medium | Wood, rare bugs, mushrooms; wolves at night | Deer, foxes, wolves |
 | Highlands | High | Mining, mountain herbs | Goats, eagles, a bear |
