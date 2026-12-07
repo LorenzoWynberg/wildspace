@@ -14,22 +14,26 @@
         "check:fix": "vp check --fix"
     },
     "dependencies": {
+        "@fontsource/fredoka": "^5.3.1",
+        "@fontsource/nunito": "^5.3.1",
         "@inertiajs/react": "^3.8.0",
         "@inertiajs/vite": "^3.8.0",
         "@tailwindcss/vite": "^4.3.3",
         "@types/react": "^19.3.0",
         "@types/react-dom": "^19.3.0",
         "@vitejs/plugin-react": "^6.1.1",
+        "laravel-echo": "^2.6.3",
+        "pusher-js": "^8.6.0",
         "react": "^19.3.0",
         "react-dom": "^19.3.0",
         "tailwindcss": "^4.3.3",
+        "three": "^0.187.0",
         "typescript": "^5.9.3",
-        "vgpu": "^0.6.0",
         "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001"
     },
     "devDependencies": {
         "@types/node": "^22.13.5",
-        "@vgpu/wgsl": "^0.6.0",
+        "@types/three": "^0.187.0",
         "concurrently": "^10.0.6",
         "laravel-vite-plugin": "^3.2.0",
         "nodemon": "3.1.11",

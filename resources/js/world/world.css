@@ -1,0 +1,530 @@
+/* VOICE: warm, gentle, toy-like wonder
+   IDEA: a hand-built diorama of a tiny world, cut out of the earth and set on a pedestal
+   PICTURE: the live 3D island filling the whole screen, with you walking in it
+   COLOUR and TYPE: sky blue, meadow green, sand, soil brown; Fredoka over Nunito
+   LAYOUT: full-bleed scene, glass panels: title top-left, actions and time at the bottom */
+:root {
+    color-scheme: light dark;
+    --glass: light-dark(rgba(255, 255, 255, 0.74), rgba(18, 24, 42, 0.7));
+    --ink: light-dark(#1f2b1c, #eef3ea);
+    --soft: light-dark(#4a5a44, #b9c7b4);
+    --accent: light-dark(#3f7a36, #9fd88f);
+}
+* {
+    box-sizing: border-box;
+    min-width: 0;
+}
+html,
+body {
+    margin: 0;
+    height: 100%;
+    overflow: hidden;
+}
+body {
+    font:
+        16px/1.5 Nunito,
+        system-ui,
+        sans-serif;
+    color: var(--ink);
+    background: #a9dcef;
+}
+#world {
+    position: fixed;
+    inset: 0;
+    background: linear-gradient(#7cc3e6, #d7eef5);
+}
+#world canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: default;
+}
+.panel {
+    position: fixed;
+    background: var(--glass);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-radius: 18px;
+    box-shadow: 0 8px 30px rgba(20, 40, 30, 0.14);
+}
+#intro {
+    top: 20px;
+    left: 20px;
+    padding: 18px 22px;
+    max-width: 360px;
+}
+h1 {
+    margin: 0;
+    font:
+        600 34px/1.05 Fredoka,
+        sans-serif;
+    color: var(--ink);
+}
+#intro p {
+    margin: 6px 0 0;
+    color: var(--soft);
+    font-size: 15px;
+}
+#bar {
+    left: 50%;
+    bottom: 20px;
+    transform: translateX(-50%);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: min(820px, calc(100% - 40px));
+}
+.row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+}
+#bar label {
+    font-weight: 700;
+    font-size: 14px;
+    white-space: nowrap;
+}
+#phase {
+    display: inline-block;
+    min-width: 78px;
+    color: var(--accent);
+}
+input[type='range'] {
+    flex: 1 1 160px;
+    accent-color: #3f7a36;
+    height: 44px;
+}
+button {
+    font:
+        700 15px Nunito,
+        sans-serif;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 12px;
+    background: #3f7a36;
+    color: #fff;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    transition:
+        transform 0.12s,
+        opacity 0.2s;
+}
+button:active {
+    transform: scale(0.96);
+}
+button:disabled {
+    opacity: 0.42;
+    cursor: default;
+}
+button.alt {
+    background: light-dark(#e6efe0, #2c3b2a);
+    color: var(--ink);
+}
+button.ready {
+    box-shadow: 0 0 0 3px #f2c94c;
+}
+kbd {
+    font:
+        700 12px Nunito,
+        sans-serif;
+    background: rgba(255, 255, 255, 0.25);
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    border-radius: 6px;
+    padding: 0 6px;
+    line-height: 18px;
+}
+button.alt kbd {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.15);
+}
+button:focus-visible,
+input:focus-visible {
+    outline: 3px solid #f2c94c;
+    outline-offset: 2px;
+}
+.stats {
+    margin-left: auto;
+    font-size: 14px;
+    color: var(--soft);
+    white-space: nowrap;
+}
+.stats b {
+    color: var(--ink);
+}
+#toast {
+    position: fixed;
+    left: 50%;
+    bottom: 150px;
+    transform: translate(-50%, 8px);
+    background: #1f2b1c;
+    color: #fff;
+    font-weight: 700;
+    font-size: 15px;
+    padding: 8px 16px;
+    border-radius: 999px;
+    opacity: 0;
+    transition:
+        opacity 0.25s,
+        transform 0.25s;
+    pointer-events: none;
+    white-space: nowrap;
+}
+#toast.on {
+    opacity: 0.92;
+    transform: translate(-50%, 0);
+}
+.tag {
+    position: fixed;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+    font:
+        700 13px Nunito,
+        sans-serif;
+    color: #1f2b1c;
+    background: rgba(255, 255, 255, 0.9);
+    padding: 2px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+.tag.me {
+    background: #f2c94c;
+}
+/* Other guests wear their critter's colour beside their name. */
+.tag.guest::before {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 5px;
+    border-radius: 50%;
+    background: var(--dot);
+    box-shadow: inset 0 0 0 1px rgba(31, 43, 28, 0.25);
+    vertical-align: 1px;
+}
+#net {
+    top: 70px;
+    right: 20px;
+    padding: 7px 14px 7px 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--soft);
+    white-space: nowrap;
+    transition:
+        opacity 0.5s,
+        transform 0.5s;
+}
+#net:not([data-state]) {
+    display: none;
+}
+#net.gone {
+    opacity: 0;
+    transform: translateY(-6px);
+    pointer-events: none;
+}
+#net i {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #e0a43a;
+    box-shadow: 0 0 0 3px rgba(224, 164, 58, 0.22);
+    animation: breathe 1.6s ease-in-out infinite;
+}
+#net[data-state='connected'] i {
+    background: #3f9a4f;
+    box-shadow: 0 0 0 3px rgba(63, 154, 79, 0.22);
+    animation: none;
+}
+#net[data-state='offline'] i {
+    background: #a39d92;
+    box-shadow: 0 0 0 3px rgba(163, 157, 146, 0.25);
+    animation: none;
+}
+@keyframes breathe {
+    50% {
+        opacity: 0.35;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    #net i {
+        animation: none;
+    }
+}
+#status {
+    top: 20px;
+    right: 20px;
+    padding: 10px 14px;
+}
+#zone {
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--accent);
+    white-space: nowrap;
+}
+#target {
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(280px, calc(100% - 24px));
+    padding: 10px 14px;
+}
+#target[hidden],
+#tBar[hidden] {
+    display: none;
+}
+.trow {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+}
+#tName {
+    font:
+        600 18px Fredoka,
+        sans-serif;
+}
+#tKind {
+    font-size: 13px;
+    color: var(--soft);
+}
+#tBar {
+    height: 10px;
+    border-radius: 5px;
+    background: rgba(0, 0, 0, 0.14);
+    overflow: hidden;
+    margin-top: 6px;
+}
+#tFill {
+    display: block;
+    height: 100%;
+    width: 0;
+    background: #3f9a4f;
+    transition: width 0.25s;
+}
+#tNote {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--accent);
+    min-height: 18px;
+    margin-top: 4px;
+}
+/* Chat: the log sits low on the left, over the valley rather than in a box, and fades when nobody speaks. */
+#chat {
+    left: 20px;
+    bottom: 156px;
+    width: min(360px, calc(100% - 40px));
+    padding: 8px;
+    pointer-events: none;
+    transition:
+        opacity 0.25s,
+        transform 0.25s;
+}
+/* It comes back at once and goes slowly. */
+#chat.idle {
+    opacity: 0;
+    transform: translateY(6px);
+    transition-duration: 1.2s;
+}
+#chat.open {
+    pointer-events: auto;
+}
+#chatLog {
+    list-style: none;
+    margin: 0;
+    padding: 0 6px;
+    max-height: 176px;
+    overflow: hidden;
+    font-size: 14px;
+    line-height: 1.4;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+}
+#chatLog:empty {
+    display: none;
+}
+#chatLog.clipped {
+    mask-image: linear-gradient(transparent, #000 20px);
+}
+#chat.open #chatLog {
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+#chatLog li + li {
+    margin-top: 2px;
+}
+#chatLog b {
+    font-weight: 700;
+    /* A guest's own colour, deepened by day and lifted by night so the name stays readable on the glass. */
+    color: light-dark(color-mix(in oklab, var(--c) 58%, #1f2b1c), color-mix(in oklab, var(--c) 78%, #ffffff));
+}
+#chatLog .emote {
+    color: var(--soft);
+}
+#chatLog .note {
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 700;
+}
+#say {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+    padding: 4px;
+    border-radius: 12px;
+    background: light-dark(rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.08));
+    box-shadow: inset 0 0 0 1px light-dark(rgba(31, 43, 28, 0.12), rgba(255, 255, 255, 0.14));
+}
+#say[hidden] {
+    display: none;
+}
+#chatLog:empty + #say {
+    margin-top: 0;
+}
+#say:focus-within {
+    box-shadow: 0 0 0 3px #f2c94c;
+}
+#say label {
+    font:
+        600 13px Fredoka,
+        sans-serif;
+    letter-spacing: 0.02em;
+    color: #fff;
+    background: #3f7a36;
+    border-radius: 8px;
+    padding: 3px 9px;
+}
+#sayText {
+    flex: 1;
+    font:
+        500 15px Nunito,
+        sans-serif;
+    color: var(--ink);
+    background: none;
+    border: 0;
+    outline: none;
+    padding: 6px 4px;
+}
+#sayText::placeholder {
+    color: var(--soft);
+    opacity: 0.8;
+}
+/* What a critter just said, floating over its name tag with a little tail pointing down at it. */
+.bubble {
+    position: fixed;
+    left: 0;
+    top: 0;
+    margin-top: -30px;
+    width: max-content;
+    max-width: 220px;
+    padding: 6px 12px;
+    border-radius: 16px;
+    background: #fffdf6;
+    color: #1f2b1c;
+    font:
+        700 14px/1.35 Nunito,
+        sans-serif;
+    text-align: center;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+    box-shadow: 0 4px 14px rgba(20, 40, 30, 0.2);
+    animation: speak 0.22s ease-out;
+    transition: opacity 0.4s;
+}
+.bubble::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: -5px;
+    width: 11px;
+    height: 11px;
+    margin-left: -5.5px;
+    background: inherit;
+    border-radius: 0 0 3px 0;
+    transform: rotate(45deg);
+}
+.bubble.fading {
+    opacity: 0;
+}
+@keyframes speak {
+    from {
+        opacity: 0;
+        translate: 0 6px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .bubble {
+        animation: none;
+    }
+}
+#loading {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font:
+        600 22px Fredoka,
+        sans-serif;
+    color: #1f2b1c;
+    pointer-events: none;
+    transition: opacity 0.6s;
+}
+@media (max-width: 600px) {
+    #target {
+        top: auto;
+        bottom: 232px;
+    }
+    #intro {
+        left: 12px;
+        right: 12px;
+        top: 12px;
+        max-width: none;
+        padding: 12px 14px;
+    }
+    #intro p {
+        font-size: 14px;
+    }
+    h1 {
+        font-size: 26px;
+    }
+    #bar {
+        bottom: 12px;
+        width: calc(100% - 24px);
+    }
+    kbd,
+    .stats {
+        display: none;
+    }
+    #toast {
+        bottom: 190px;
+    }
+    #status {
+        top: auto;
+        bottom: 178px;
+        right: 12px;
+    }
+    #net {
+        top: auto;
+        bottom: 178px;
+        right: auto;
+        left: 12px;
+    }
+    #chat {
+        left: 12px;
+        bottom: 224px;
+        width: calc(100% - 24px);
+    }
+    #chatLog {
+        max-height: 104px;
+    }
+}
