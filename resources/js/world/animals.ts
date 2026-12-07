@@ -34,7 +34,6 @@ interface Species {
     spots?: boolean;
     /** Run speed when startled. */
     flee?: number;
-    speed?: number;
 }
 
 const SPECIES: Record<SpeciesKind, Species> = {
@@ -93,7 +92,6 @@ const SPECIES: Record<SpeciesKind, Species> = {
         spots: true,
         tail: 'down',
         tailL: 0.55,
-        speed: 0.8,
     },
     pig: {
         col: 0xf3b3b8,
@@ -107,7 +105,6 @@ const SPECIES: Record<SpeciesKind, Species> = {
         ear: 'side',
         snout: true,
         tail: 'curl',
-        speed: 0.9,
     },
     sheep: {
         col: 0xf6f1e6,
@@ -120,7 +117,6 @@ const SPECIES: Record<SpeciesKind, Species> = {
         head: 0.22,
         ear: 'side',
         tail: 'puff',
-        speed: 0.8,
     },
     llama: {
         col: 0xb98a5e,
@@ -134,7 +130,6 @@ const SPECIES: Record<SpeciesKind, Species> = {
         ear: 'up',
         tail: 'down',
         tailL: 0.2,
-        speed: 0.9,
     },
 };
 
@@ -171,15 +166,20 @@ const ROAMING: Record<SpeciesKind, { radius: number; speed: number; leg: number 
     llama: { radius: 2.4, speed: 0.8, leg: 10 },
 };
 
-/** How close, centre to centre, each farm animal lets another come: half a body length, give or take. */
+/** The penned species, and how close, centre to centre, each lets another come: half a body length, give or take. */
 const ROOM: Partial<Record<SpeciesKind, number>> = { cow: 0.6, pig: 0.45, sheep: 0.45, llama: 0.42 };
-const FARM: ReadonlySet<SpeciesKind> = new Set(['cow', 'pig', 'sheep', 'llama']);
 /** The widest a clip's playback rate strays from its own: past this, feet slide rather than legs blur. */
 const RATE = { min: 0.5, max: 2.5 };
 /** Seconds an animal stays put and content after a pat. */
 const LOVED_SECONDS = 2.5;
 /** Seconds Biscuit trots after whoever petted him last. */
 const HEEL_SECONDS = 30;
+/**
+ * A clock correction bigger than this (the first snapshot's, typically) puts every animal straight where the shared
+ * clock says, rather than sending the whole valley scurrying there.
+ */
+const CLOCK_JUMP_MS = 250;
+let clockSeen = 0;
 /** Further than this from where its roaming says it should be, an animal walks back rather than gliding. */
 const ASTRAY = 0.3;
 
@@ -409,7 +409,9 @@ function landPoint(stage: Stage, ok: (x: number, z: number) => boolean): [number
  * names an animal by its place in it.
  */
 export function populateAnimals(stage: Stage): { animals: Animal[]; dog: Animal } {
-    const { pen, solids } = stage.land;
+    const { pen } = stage.land;
+    // Roaming may only depend on what every screen shares, so planted trees, which join the solids later, are left out.
+    const solids = [...stage.land.solids];
     const meadow = (x: number, z: number): boolean =>
         wildness(x, z) < 0.2 && !inPen(pen, x, z, 1) && pondDist(x, z) > 4 && clearOfSolids(solids, x, z, 0.4);
     const yard = (x: number, z: number): boolean =>
@@ -436,7 +438,7 @@ export function populateAnimals(stage: Stage): { animals: Animal[]; dog: Animal 
 function okFor(world: World, a: Animal, x: number, z: number): boolean {
     const { pen, solids } = world.land;
     if (heightAt(x, z) < 0.3 || Math.hypot(x, z) > WALK_RADIUS) return false;
-    if (FARM.has(a.kind)) return inPen(pen, x, z, -0.5);
+    if (a.kind in ROOM) return inPen(pen, x, z, -0.5);
     if (inPen(pen, x, z, 0.35)) return false;
     return clearOfSolids(solids, x, z, 0.15);
 }
@@ -501,7 +503,7 @@ function face(a: Animal, at: THREE.Vector3, k: number): void {
 }
 
 /** Biscuit trots to a spot just behind his leader's shoulder, then sits and watches them. */
-function heel(world: World, a: Animal, leader: THREE.Object3D, dt: number): void {
+function trotAfter(world: World, a: Animal, leader: THREE.Object3D, dt: number): void {
     const lp = leader.position;
     const d = flatDistance(a.g.position, lp);
     if (d > 2.2) {
@@ -547,8 +549,11 @@ export function updateAnimals(world: World, dt: number, now: number): void {
     const dogPosition = world.dog.g.position;
     const poses = world.animals.map((a) => roamAt(a.roam, seconds));
     spaceOut(world.animals, poses);
+    const jumped = Math.abs(world.clockOffset - clockSeen) > CLOCK_JUMP_MS;
+    clockSeen = world.clockOffset;
     world.animals.forEach((a, i) => {
         const pose = poses[i];
+        if (jumped && !a.heel) a.g.position.set(pose.x, a.g.position.y, pose.z);
         a.moving = 0;
         a.loved = Math.max(0, a.loved - dt);
         a.hop = Math.max(0, a.hop - dt);
@@ -585,7 +590,7 @@ export function updateAnimals(world: World, dt: number, now: number): void {
             case 'dog':
                 // A leader who has left the valley, or whose turn is up, lets him go back to his own wandering.
                 if (a.heel && (a.heel.leader.parent === null || now > a.heel.until)) a.heel = null;
-                if (a.heel) heel(world, a, a.heel.leader, dt);
+                if (a.heel) trotAfter(world, a, a.heel.leader, dt);
                 else rejoin(world, a, pose, dt);
                 a.sit = a.moving || !a.heel ? 0 : Math.min(1, a.sit + dt * 3);
                 break;
@@ -598,7 +603,9 @@ export function updateAnimals(world: World, dt: number, now: number): void {
 
 /** Plays the clip that fits what the animal is doing, its feet kept roughly in step with the ground. */
 function animateModel(a: Animal, rig: Rig, dt: number): void {
-    const { pace, runPace } = MODELS[a.kind] ?? { pace: 1 };
+    const spec = MODELS[a.kind];
+    if (!spec) return;
+    const { pace, runPace } = spec;
     let clip = 'idle';
     let rate = 1;
     if (a.hop > 0) clip = 'jump';

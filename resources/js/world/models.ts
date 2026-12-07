@@ -16,7 +16,7 @@ export interface Rig {
 }
 
 const FADE_SECONDS = 0.2;
-const loaded = new Map<string, Promise<Model>>();
+const models = new Map<string, Promise<Model>>();
 const importLoaders = () =>
     Promise.all([
         import('three/examples/jsm/loaders/GLTFLoader.js'),
@@ -29,14 +29,14 @@ let loaders: ReturnType<typeof importLoaders> | null = null;
  * so the valley paints before any of it arrives.
  */
 export function loadModel(url: string): Promise<Model> {
-    let model = loaded.get(url);
+    let model = models.get(url);
     if (!model) {
         loaders ??= importLoaders();
         model = loaders.then(async ([{ GLTFLoader }, { clone }]) => ({
             gltf: await new GLTFLoader().loadAsync(url),
             clone,
         }));
-        loaded.set(url, model);
+        models.set(url, model);
     }
     return model;
 }
@@ -46,8 +46,8 @@ export function instantiate(model: Model, loops: (clip: string) => boolean): Rig
     const root = model.clone(model.gltf.scene);
     root.traverse((object) => {
         if (!(object instanceof THREE.SkinnedMesh)) return;
-        // It casts on the ground but takes none on itself: at the sun's shadow resolution a raised head or the
-        // critter's brim would only band the body with jagged stripes.
+        // It casts on the ground but takes none on itself: at the sun's shadow resolution a skinned body's own
+        // shadow only bands it with jagged stripes.
         object.castShadow = true;
         object.receiveShadow = false;
         // Bounds are the bind pose's, and a raised arm or a hop can leave them: never cull a model mid-move.

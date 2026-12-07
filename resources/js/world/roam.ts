@@ -136,7 +136,7 @@ export function roamAt(r: Roam, seconds: number): Pose {
             return {
                 x: ax + (bx - ax) * f,
                 z: az + (bz - az) * f,
-                heading: stretch > 0 ? Math.atan2(bx - ax, bz - az) : resting,
+                heading: stretch > 0 ? Math.atan2(bx - ax, bz - az) : arrivalHeading(points, resting),
                 speed: moving ? speed : 0,
             };
         }

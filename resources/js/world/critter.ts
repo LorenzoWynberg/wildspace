@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import modelUrl from '../../models/critter.glb?url';
 import { G, M, shadowy } from './materials';
-import { crossfade as fade, disposeRig, instantiate, loadModel, type Model, type Rig as ModelRig } from './models';
+import { crossfade, disposeRig, instantiate, loadModel, type Model, type Rig as ModelRig } from './models';
 import { createTag } from './ui';
 
 /** Getting about: what a character shows while it isn't doing anything in particular. */
@@ -95,7 +95,7 @@ export function animate(critter: Critter, locomotion: Locomotion, dt: number): v
     const next = critter.cue?.action ?? locomotion;
     if (next !== critter.showing || fresh) {
         critter.showing = next;
-        crossfade(critter, next);
+        show(critter, next);
     }
     critter.rig?.mixer.update(dt);
 }
@@ -105,8 +105,8 @@ export function hop(critter: Critter, height: number): void {
     critter.bob.position.y = critter.rig ? 0 : height;
 }
 
-function crossfade(critter: Critter, action: Action): void {
-    if (critter.rig) fade(critter.rig, action, TIME_SCALE[action] ?? 1);
+function show(critter: Critter, action: Action): void {
+    if (critter.rig) crossfade(critter.rig, action, TIME_SCALE[action] ?? 1);
 }
 
 // ---------- the procedural stand-in ----------
@@ -210,7 +210,7 @@ function upgrade(critter: Critter): void {
     critter.bob.add(root);
     critter.rig = { ...rig, tinted: [...tinted.values()] };
     tint(critter);
-    crossfade(critter, critter.showing);
+    show(critter, critter.showing);
 }
 
 /** Frees the stand-in's own skin; everything else on it is shared with every other critter. */

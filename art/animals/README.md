@@ -8,8 +8,8 @@ The cow, pig, sheep and llama in the farm pen, and Biscuit the pug. `resources/j
 
 - `build_animals.py` exports everything below from the Quaternius sources.
 - `previews/line-up.png` shows every animal beside the critter, at the size the game draws them.
-- `../compact_glb.py` shrinks each export; it is shared with any other art script that wants it.
-- `../../resources/models/animals/*.glb` are what the game loads: one per species, about 590 KB together, each well under 150 KB.
+- `../compact_glb.py` shrinks each export. It is a copy of the compaction in `../critter/build_critter.py`, until that script imports it from here.
+- `../../resources/models/animals/*.glb` are what the game loads: one per species, about 590 KB together. Each must stay under 150 KB and the set under 800 KB.
 
 ## Rebuilding
 
