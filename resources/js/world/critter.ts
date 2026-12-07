@@ -100,6 +100,27 @@ export function animate(critter: Critter, locomotion: Locomotion, dt: number): v
     critter.rig?.mixer.update(dt);
 }
 
+/** How fast the body swings to a new lean: most of the way there in a tenth of a second. */
+const LEAN_RATE = 20;
+
+/**
+ * Which way the body turns from where a character faces, for a step `ahead` and to the `side` (left is
+ * positive): toward a forward diagonal, and walking backward the other way, so the legs point where it goes.
+ */
+export function leanFor(ahead: number, side: number): number {
+    if (ahead === 0 && side === 0) return 0;
+    return ahead >= 0 ? Math.atan2(side, ahead) : Math.atan2(-side, -ahead);
+}
+
+/**
+ * Eases the body toward a lean. Only `bob` turns: `g` keeps the facing the camera, the network and every
+ * name tag and selection ring go by.
+ */
+export function lean(critter: Critter, angle: number, dt: number): void {
+    const body = critter.bob.rotation;
+    body.y += (angle - body.y) * (1 - Math.exp(-LEAN_RATE * dt));
+}
+
 /** The stand-in hops to show what the model's clips would; the rigged model moves in its clips and stays put. */
 export function hop(critter: Critter, height: number): void {
     critter.bob.position.y = critter.rig ? 0 : height;

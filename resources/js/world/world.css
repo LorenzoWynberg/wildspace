@@ -48,23 +48,133 @@ body {
     border-radius: 18px;
     box-shadow: 0 8px 30px rgba(20, 40, 30, 0.14);
 }
+/* The intro: the title and the controls, folding down to a pill with just the title. */
 #intro {
     top: 20px;
     left: 20px;
-    padding: 18px 22px;
-    max-width: 360px;
+    width: min(380px, calc(100% - 40px));
+    interpolate-size: allow-keywords;
+    overflow: hidden;
+}
+#intro.collapsed {
+    width: max-content;
 }
 h1 {
     margin: 0;
+}
+#introToggle {
+    width: 100%;
+    min-height: 0;
+    padding: 16px 20px 4px;
+    justify-content: space-between;
+    gap: 12px;
+    background: none;
+    color: var(--ink);
+    border-radius: 18px;
     font:
         600 34px/1.05 Fredoka,
         sans-serif;
-    color: var(--ink);
+}
+#introToggle:active {
+    transform: none;
+}
+#introToggle svg {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: var(--soft);
+    stroke-width: 2.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transform: rotate(180deg);
+}
+#intro.collapsed #introToggle {
+    padding: 9px 14px 9px 18px;
+    font-size: 22px;
+}
+#intro.collapsed #introToggle svg {
+    transform: none;
+}
+#introBody {
+    display: grid;
+    grid-template-rows: 1fr;
+    /* The list never widens the folded pill. */
+    contain: inline-size;
+}
+#introBody > div {
+    overflow: hidden;
+    padding: 0 20px 16px;
+}
+#intro.collapsed #introBody {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    visibility: hidden;
+}
+#intro.collapsed #introBody > div {
+    padding-bottom: 0;
+}
+/* Only once the page has settled, so a panel that starts folded doesn't fold in front of you. */
+#intro.ready,
+#intro.ready #introToggle,
+#intro.ready #introToggle svg,
+#intro.ready #introBody,
+#intro.ready #introBody > div {
+    transition:
+        width 0.2s ease,
+        padding 0.2s ease,
+        font-size 0.2s ease,
+        transform 0.2s ease,
+        grid-template-rows 0.2s ease,
+        opacity 0.2s ease,
+        visibility 0.2s;
+}
+@media (prefers-reduced-motion: reduce) {
+    #intro.ready,
+    #intro.ready * {
+        transition: none;
+    }
 }
 #intro p {
-    margin: 6px 0 0;
+    margin: 2px 0 10px;
     color: var(--soft);
     font-size: 15px;
+}
+.keys {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: baseline;
+    gap: 5px 12px;
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.35;
+    color: var(--soft);
+}
+.keys dt {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    justify-content: flex-end;
+}
+.keys dd {
+    margin: 0;
+}
+.for-touch,
+html.touch .for-keys {
+    display: none;
+}
+html.touch .for-touch {
+    display: grid;
+}
+#intro kbd {
+    display: inline-block;
+    min-width: 22px;
+    text-align: center;
+    color: var(--ink);
+    background: light-dark(#fff, rgba(255, 255, 255, 0.1));
+    border: 1px solid light-dark(rgba(31, 43, 28, 0.16), rgba(255, 255, 255, 0.2));
+    box-shadow: 0 1px 0 light-dark(rgba(31, 43, 28, 0.16), rgba(0, 0, 0, 0.3));
+    line-height: 20px;
 }
 #bar {
     left: 50%;
@@ -486,22 +596,17 @@ input:focus-visible {
     }
     #intro {
         left: 12px;
-        right: 12px;
         top: 12px;
-        max-width: none;
-        padding: 12px 14px;
+        width: calc(100% - 24px);
     }
-    #intro p {
-        font-size: 14px;
-    }
-    h1 {
+    #introToggle {
         font-size: 26px;
     }
     #bar {
         bottom: 12px;
         width: calc(100% - 24px);
     }
-    kbd,
+    #bar kbd,
     .stats {
         display: none;
     }
@@ -526,5 +631,357 @@ input:focus-visible {
     }
     #chatLog {
         max-height: 104px;
+    }
+}
+
+/* Touch: a stick bottom-left, the action buttons bottom-right, everything else out of their way. */
+html.touch {
+    /* Margins clear of the notch and the home bar: top, right, bottom, left. */
+    --st: max(12px, env(safe-area-inset-top));
+    --sr: max(12px, env(safe-area-inset-right));
+    --sb: max(10px, env(safe-area-inset-bottom));
+    --sl: max(12px, env(safe-area-inset-left));
+    /* Where the controls stand: on top of the time bar, which runs along the bottom in portrait. */
+    --dock: calc(var(--sb) + 70px);
+    --stick: 132px;
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+}
+html.touch input {
+    -webkit-user-select: text;
+    user-select: text;
+}
+#emotes[hidden] {
+    display: none;
+}
+#touch button,
+#stick {
+    touch-action: none;
+}
+button.round {
+    width: 54px;
+    height: 54px;
+    min-height: 0;
+    padding: 0;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--glass);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    color: var(--ink);
+    box-shadow:
+        0 6px 18px rgba(20, 40, 30, 0.16),
+        inset 0 0 0 1px light-dark(rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.1));
+}
+button.round:disabled {
+    opacity: 0.5;
+}
+button.round svg {
+    width: 24px;
+    height: 24px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+#stick {
+    position: fixed;
+    left: var(--sl);
+    bottom: var(--dock);
+    width: var(--stick);
+    height: var(--stick);
+    border-radius: 50%;
+    background: light-dark(rgba(255, 255, 255, 0.26), rgba(18, 24, 42, 0.34));
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    box-shadow:
+        inset 0 0 0 1.5px light-dark(rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.18)),
+        0 8px 24px rgba(20, 40, 30, 0.14);
+}
+/* A faint inner ring: how far to push along a diagonal to move diagonally. */
+#stick::before {
+    content: '';
+    position: absolute;
+    inset: 24%;
+    border-radius: 50%;
+    border: 1.5px dashed light-dark(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.16));
+}
+#knob {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 58px;
+    height: 58px;
+    margin: -29px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 38% 32%, #fff, light-dark(#eef3ea, #c9d4c5));
+    box-shadow:
+        0 4px 14px rgba(20, 40, 30, 0.28),
+        inset 0 -2px 0 rgba(31, 43, 28, 0.08);
+    transition:
+        transform 0.18s ease-out,
+        box-shadow 0.18s;
+}
+#stick.held #knob {
+    transition: box-shadow 0.18s;
+    box-shadow:
+        0 0 0 4px rgba(242, 201, 76, 0.6),
+        0 4px 14px rgba(20, 40, 30, 0.28);
+}
+#talk {
+    position: fixed;
+    left: var(--sl);
+    bottom: calc(var(--dock) + var(--stick) + 14px);
+    display: flex;
+    gap: 10px;
+}
+#talk button.round {
+    width: 48px;
+    height: 48px;
+}
+#talk svg {
+    width: 22px;
+    height: 22px;
+}
+#tEmote[aria-expanded='true'] {
+    box-shadow: 0 0 0 3px #f2c94c;
+}
+#emotes {
+    left: var(--sl);
+    bottom: calc(var(--dock) + var(--stick) + 72px);
+    z-index: 5;
+    display: grid;
+    grid-template-columns: repeat(4, 64px);
+    gap: 6px;
+    padding: 10px;
+}
+#emotes button {
+    flex-direction: column;
+    gap: 0;
+    min-height: 58px;
+    padding: 4px 0;
+    justify-content: center;
+    border-radius: 14px;
+    background: light-dark(rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.08));
+    color: var(--ink);
+    font-size: 12px;
+    text-transform: capitalize;
+}
+#emotes span {
+    font-size: 24px;
+    line-height: 1.15;
+}
+#pad {
+    position: fixed;
+    right: var(--sr);
+    bottom: var(--dock);
+    width: 172px;
+    height: 172px;
+    pointer-events: none;
+}
+#pad button {
+    position: absolute;
+    pointer-events: auto;
+}
+#tAct {
+    right: 0;
+    bottom: 0;
+    width: 88px;
+    height: 88px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 28%, #62a556, #3f7a36 72%);
+    font:
+        600 19px Fredoka,
+        sans-serif;
+    letter-spacing: 0.01em;
+    box-shadow:
+        0 0 0 3px #f2c94c,
+        0 10px 24px rgba(31, 60, 28, 0.34),
+        inset 0 -3px 0 rgba(0, 0, 0, 0.14);
+}
+#tAct.far {
+    box-shadow:
+        0 10px 24px rgba(31, 60, 28, 0.3),
+        inset 0 -3px 0 rgba(0, 0, 0, 0.14);
+    opacity: 0.72;
+}
+#tAct:disabled {
+    background: var(--glass);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    color: var(--soft);
+    box-shadow: 0 8px 22px rgba(20, 40, 30, 0.14);
+    opacity: 1;
+}
+/* An arc around the big button, a thumb's sweep from it. */
+#tJump {
+    right: 115px;
+    bottom: 17px;
+}
+#tPlant {
+    right: 90px;
+    bottom: 90px;
+}
+#tRelease {
+    right: 17px;
+    bottom: 115px;
+}
+#tJar {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 10px;
+    background: #f2c94c;
+    color: #1f2b1c;
+    font-size: 12px;
+    line-height: 20px;
+}
+#tJar:empty {
+    display: none;
+}
+
+/* Name tags and speech bubbles are added as characters arrive, so they'd paint over the controls without this. */
+html.touch .panel {
+    z-index: 2;
+}
+#stick,
+#talk,
+#pad {
+    z-index: 3;
+}
+html.touch #intro {
+    top: var(--st);
+    left: var(--sl);
+    width: min(380px, calc(100% - var(--sl) - var(--sr)));
+    z-index: 6;
+}
+html.touch #intro:not(.collapsed) {
+    background: light-dark(rgba(255, 255, 255, 0.94), rgba(18, 24, 42, 0.94));
+}
+html.touch #introBody > div {
+    max-height: calc(100dvh - var(--st) - var(--sb) - 70px);
+    overflow-y: auto;
+}
+html.touch #intro.collapsed {
+    width: max-content;
+}
+html.touch #introToggle {
+    font-size: 26px;
+}
+html.touch #intro.collapsed #introToggle {
+    padding: 8px 12px 8px 16px;
+    font-size: 20px;
+}
+html.touch #status {
+    top: var(--st);
+    right: var(--sr);
+    bottom: auto;
+}
+html.touch #net {
+    top: calc(var(--st) + 52px);
+    right: var(--sr);
+    bottom: auto;
+    left: auto;
+}
+html.touch #target {
+    top: calc(var(--st) + 96px);
+    bottom: auto;
+}
+html.touch #toast {
+    top: calc(var(--st) + 178px);
+    bottom: auto;
+}
+/* The touch buttons do the first row's work, so only the time of day stays, on one slim row. */
+html.touch #bar {
+    left: var(--sl);
+    right: var(--sr);
+    bottom: var(--sb);
+    width: auto;
+    transform: none;
+    padding: 6px 12px 6px 6px;
+}
+html.touch #bar .row:first-child,
+html.touch #bar .words {
+    display: none;
+}
+html.touch #bar .row {
+    flex-wrap: nowrap;
+    gap: 10px;
+}
+html.touch #play {
+    min-height: 40px;
+    padding: 0 12px;
+    font-size: 14px;
+    white-space: nowrap;
+}
+html.touch input[type='range'] {
+    height: 40px;
+    flex-basis: 80px;
+}
+html.touch #chat {
+    left: var(--sl);
+    right: var(--sr);
+    width: auto;
+    bottom: calc(var(--dock) + var(--stick) + 74px);
+}
+html.touch #chatLog {
+    max-height: 112px;
+}
+/* Typing: the box drops to the bottom, above the keyboard, and the controls step aside. */
+html.touch #chat.open {
+    left: var(--sl);
+    right: var(--sr);
+    bottom: var(--sb);
+}
+html.touch:has(#chat.open) #touch,
+html.touch:has(#chat.open) #bar {
+    display: none;
+}
+/* Landscape: the time bar goes up top, and the chat sits low between the stick and the buttons. */
+@media (orientation: landscape) {
+    html.touch {
+        --dock: var(--sb);
+        --stick: 120px;
+    }
+    html.touch #bar {
+        top: var(--st);
+        bottom: auto;
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+        width: min(440px, calc(100% - 2 * (var(--sl) + 170px)));
+    }
+    html.touch #target {
+        top: calc(var(--st) + 62px);
+    }
+    html.touch #toast {
+        top: calc(var(--st) + 136px);
+    }
+    html.touch #chat {
+        left: calc(var(--sl) + var(--stick) + 24px);
+        right: calc(var(--sr) + 196px);
+        bottom: var(--sb);
+    }
+    html.touch #chatLog {
+        max-height: 92px;
+    }
+    #emotes {
+        left: calc(var(--sl) + 116px);
+        bottom: calc(var(--dock) + var(--stick) + 14px);
+        grid-template-columns: repeat(6, 64px);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    #knob {
+        transition: none;
     }
 }

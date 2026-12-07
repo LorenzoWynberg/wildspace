@@ -21,7 +21,7 @@ test of Laravel Rust.
 
 ## Controls
 
-Tank controls (W/S walk, A/D turn, Q/E strafe), no click-to-walk; select with
+Tank controls (W/S walk, A/D turn, Q/E move diagonally), no click-to-walk; select with
 a click or Tab, then right-click to act on it. The full list is in the
 [README](../README.md#controls). There is no hotbar yet: tools, seeds and food
 as items come with the bag.

@@ -11,6 +11,8 @@ export function overlay() {
     return {
         world: byId('world', HTMLDivElement),
         loading: byId('loading', HTMLDivElement),
+        intro: byId('intro', HTMLElement),
+        introToggle: byId('introToggle', HTMLButtonElement),
         toast: byId('toast', HTMLDivElement),
         net: byId('net', HTMLDivElement),
         zone: byId('zone', HTMLSpanElement),
@@ -33,10 +35,49 @@ export function overlay() {
         chatLog: byId('chatLog', HTMLOListElement),
         say: byId('say', HTMLFormElement),
         sayText: byId('sayText', HTMLInputElement),
+        touch: byId('touch', HTMLDivElement),
+        stick: byId('stick', HTMLDivElement),
+        knob: byId('knob', HTMLElement),
+        touchAct: byId('tAct', HTMLButtonElement),
+        touchActLabel: byId('tActLabel', HTMLSpanElement),
+        touchJump: byId('tJump', HTMLButtonElement),
+        touchPlant: byId('tPlant', HTMLButtonElement),
+        touchRelease: byId('tRelease', HTMLButtonElement),
+        touchJar: byId('tJar', HTMLElement),
+        touchChat: byId('tChat', HTMLButtonElement),
+        touchEmote: byId('tEmote', HTMLButtonElement),
+        emotes: byId('emotes', HTMLDivElement),
     };
 }
 
 export type Overlay = ReturnType<typeof overlay>;
+
+const INTRO_KEY = 'wildspace.intro';
+
+/** The intro panel, folded or open as you last left it; on a first visit, `foldedFirst` decides. Returns its toggle. */
+export function createIntro(panel: HTMLElement, button: HTMLButtonElement, foldedFirst: boolean): () => void {
+    function set(collapsed: boolean): void {
+        panel.classList.toggle('collapsed', collapsed);
+        button.setAttribute('aria-expanded', String(!collapsed));
+    }
+    function toggle(): void {
+        const collapsed = !panel.classList.contains('collapsed');
+        set(collapsed);
+        // Storage can be off (private windows, blocked cookies): the panel still folds, it just forgets.
+        try {
+            localStorage.setItem(INTRO_KEY, collapsed ? 'collapsed' : 'open');
+        } catch {}
+    }
+    let stored: string | null = null;
+    try {
+        stored = localStorage.getItem(INTRO_KEY);
+    } catch {}
+    set(stored === null ? foldedFirst : stored === 'collapsed');
+    // Transitions only from the frame after the first paint, so a panel that starts folded doesn't fold on load.
+    requestAnimationFrame(() => requestAnimationFrame(() => panel.classList.add('ready')));
+    button.addEventListener('click', toggle);
+    return toggle;
+}
 
 export interface Toaster {
     show(message: string): void;

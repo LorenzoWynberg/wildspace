@@ -19,8 +19,9 @@ import { animateTrees, growPlants, nearestTree, plantSeed, shakeTree } from './p
 import { buildClouds, buildStars, createDaylight, DAY_SECONDS, phaseName } from './sky';
 import { createSocial } from './social/social';
 import { createTargeting } from './targeting';
+import { bindTouch, type ButtonAction, coarsePointer } from './touch';
 import { buildIsland, createRandom } from './terrain';
-import { createBadge, createToaster, overlay, placeTag } from './ui';
+import { createBadge, createIntro, createToaster, overlay, placeTag } from './ui';
 import type { Stage, Targetable, World } from './world';
 
 const ui = overlay();
@@ -32,7 +33,8 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+// A phone draws fewer pixels and a smaller shadow map, so it keeps up.
+renderer.setPixelRatio(Math.min(devicePixelRatio, coarsePointer ? 1.5 : 2));
 ui.world.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -50,6 +52,10 @@ Object.assign(controls, {
 });
 // Left click selects; the right button orbits the camera, the wheel zooms.
 controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+// A right-drag or a finger on the valley: the camera is yours, and doesn't swing back behind you meanwhile.
+let orbiting = false;
+controls.addEventListener('start', () => (orbiting = true));
+controls.addEventListener('end', () => (orbiting = false));
 
 // Build order is layout: every pass below draws from the same seeded generator in turn.
 const rand = createRandom(7);
@@ -68,6 +74,7 @@ const bugs = seedBugs(stage, land.flowerSpots);
 const fireflies = buildFireflies(stage);
 const stars = buildStars(scene, rand);
 const toaster = createToaster(ui.toast);
+const toggleIntro = createIntro(ui.intro, ui.introToggle, coarsePointer);
 
 const world: World = {
     ...stage,
@@ -91,7 +98,7 @@ const world: World = {
 };
 
 // ---------- time of day ----------
-const daylight = createDaylight(scene, ui.world, fog);
+const daylight = createDaylight(scene, ui.world, fog, coarsePointer ? 1024 : 2048);
 let dayT = 0.38;
 let playing = !reduceMotion;
 
@@ -138,23 +145,57 @@ function updateJar(): void {
     if (ui.jar.textContent === count) return;
     ui.jar.textContent = count;
     ui.bugs.disabled = world.jar.length === 0;
+    touch.setJar(world.jar.length);
+}
+
+/** Who is at your feet, or failing that the tree you're standing under: what F reaches. */
+function nearby() {
+    const animal = nearestAnimal(world, INTERACT_RADIUS.animal);
+    return { animal, tree: animal ? null : nearestTree(world, INTERACT_RADIUS.tree) };
 }
 
 /** F: pet whoever is at your feet, otherwise shake the tree you're standing under. */
 function interact(): void {
-    const animal = nearestAnimal(world, INTERACT_RADIUS.animal);
+    const { animal, tree } = nearby();
     if (animal) {
         act(me, 'pet');
         world.toast(pet(world, animal));
         return;
     }
-    const tree = nearestTree(world, INTERACT_RADIUS.tree);
     world.toast(tree ? shakeTree(world, tree) : 'Walk up to a tree first');
+}
+
+/** The touch action button: the selection when it's in reach, else what F reaches, else the selection from afar. */
+function buttonAction({ animal, tree }: ReturnType<typeof nearby>): (ButtonAction & { run(): void }) | null {
+    const offer = targeting.offer();
+    if (offer?.near) return { verb: offer.verb, ready: true, run: () => targeting.engage() };
+    if (animal ?? tree) return { verb: animal ? 'Pet' : 'Shake', ready: true, run: interact };
+    return offer && { verb: offer.verb, ready: false, run: () => targeting.engage() };
 }
 
 ui.plant.addEventListener('click', plant);
 ui.bugs.addEventListener('click', release);
 ui.interact.addEventListener('click', interact);
+
+/** Where to look around a tap, in pixels: a fingertip covers more than the one pixel a mouse points at. */
+const TAP_OFFSETS = [
+    [0, 0],
+    [12, 0],
+    [-12, 0],
+    [0, 12],
+    [0, -12],
+    [9, 9],
+    [-9, 9],
+    [9, -9],
+    [-9, -9],
+] as const;
+function pickUnderFinger(x: number, y: number): Targetable | null {
+    for (const [dx, dy] of TAP_OFFSETS) {
+        const entity = targeting.pick(x + dx, y + dy, camera, renderer.domElement);
+        if (entity) return entity;
+    }
+    return null;
+}
 
 const held = bindInput(renderer.domElement, {
     plant,
@@ -163,13 +204,27 @@ const held = bindInput(renderer.domElement, {
     jump: () => jump(me),
     cycleTarget: () => targeting.cycle(),
     clearTarget: () => targeting.clear(),
+    toggleIntro,
     openChat: (text) => social.open(text),
     click(x, y, button) {
-        const entity = targeting.pick(x, y, camera, renderer.domElement);
-        if (!entity) return;
+        const entity = button === 'tap' ? pickUnderFinger(x, y) : targeting.pick(x, y, camera, renderer.domElement);
+        // A tap on open ground lets go of the selection; a click there leaves it be.
+        if (!entity) {
+            if (button === 'tap') targeting.clear();
+            return;
+        }
         if (entity !== targeting.current) targeting.set(entity);
         if (button === 'right') targeting.engage();
     },
+});
+
+const touch = bindTouch(ui, held, {
+    act: () => buttonAction(nearby())?.run(),
+    jump: () => jump(me),
+    plant,
+    releaseBug: release,
+    chat: () => social.open(),
+    emote: (name) => social.emote(name),
 });
 
 // ---------- loop ----------
@@ -203,8 +258,8 @@ function updateZone(): void {
 }
 
 function updateInteractButton(): void {
-    const animal = nearestAnimal(world, INTERACT_RADIUS.animal);
-    const tree = animal ? null : nearestTree(world, INTERACT_RADIUS.tree);
+    const near = nearby();
+    const { animal, tree } = near;
     let label = 'Pet / shake';
     if (animal) label = animal === dog ? 'Pet Biscuit' : `Pet the ${animal.kind}`;
     else if (tree) label = 'Shake tree';
@@ -212,6 +267,26 @@ function updateInteractButton(): void {
     const ready = Boolean(animal ?? tree);
     ui.interact.disabled = !ready;
     ui.interact.classList.toggle('ready', ready);
+    if (touch.active) touch.setAction(buttonAction(near));
+}
+
+/** Seconds of walking forward before the camera swings back behind you, and how quickly it swings. */
+const FOLLOW_AFTER = 0.5;
+const FOLLOW_RATE = 6;
+const UP = new THREE.Vector3(0, 1, 0);
+const offset = new THREE.Vector3();
+let advancingFor = 0;
+
+/** After you've looked around, walking on swings the camera back behind you; pitch and zoom stay as you left them. */
+function followBehind(advancing: boolean, dt: number): void {
+    advancingFor = advancing && !orbiting ? advancingFor + dt : 0;
+    if (advancingFor < FOLLOW_AFTER) return;
+    offset.copy(camera.position).sub(controls.target);
+    const behind = me.g.rotation.y + Math.PI;
+    const yaw = Math.atan2(offset.x, offset.z);
+    const gap = Math.atan2(Math.sin(behind - yaw), Math.cos(behind - yaw));
+    offset.applyAxisAngle(UP, gap * (1 - Math.exp(-FOLLOW_RATE * dt)));
+    camera.position.copy(controls.target).add(offset);
 }
 
 const timer = new THREE.Timer();
@@ -234,7 +309,7 @@ renderer.setAnimationLoop((time: number) => {
     clouds.rotation.y += dt * 0.012;
 
     previous.copy(me.g.position);
-    movePlayer(me, land.solids, held, dt, camera, controls.target);
+    const advancing = movePlayer(me, land.solids, held, dt, camera, controls.target);
     updateAnimals(world, dt, now);
     for (const a of animals) animateAnimal(world, a, dt);
     targeting.update(now);
@@ -246,6 +321,7 @@ renderer.setAnimationLoop((time: number) => {
     camera.position.add(moved);
     controls.target.add(moved);
     controls.target.y += (me.g.position.y + 0.6 - controls.target.y) * Math.min(1, dt * 5);
+    followBehind(advancing, dt);
 
     updateGuests(world, dt, camera, rect);
     placeTag(me.tag, me.g.position, 1.55, camera, rect);

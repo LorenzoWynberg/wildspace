@@ -157,7 +157,7 @@ badge reads offline and plants sync through a 20 s poll.
 | --- | --- |
 | W / S (or ↑ / ↓) | Walk forward and back |
 | A / D (or ← / →) | Turn (the camera turns with you) |
-| Q / E | Step sideways |
+| Q / E | Move diagonally forward (with S, backward); the body leans the way you go |
 | Space | Jump |
 | Left-click, Tab | Select something; Tab cycles what's nearby |
 | Right-click | Pet, wave, water a plant or catch a bug, depending on what's selected |
@@ -166,7 +166,12 @@ badge reads offline and plants sync through a 20 s poll.
 | 2 | Release the last bug you caught |
 | Enter or / | Chat; start with `/` for an emote, `/help` lists them |
 | Esc | Clear the selection or close chat |
-| Right mouse drag, wheel | Look around, zoom |
+| H | Fold or open the controls panel |
+| Right mouse drag, wheel | Look around, zoom; walking on swings the camera back behind you |
+
+On a phone or tablet the valley shows touch controls instead: a stick to walk and turn, a drag to look around,
+a pinch to zoom, a tap to select, a big button that pets, waves, waters, catches or shakes, and buttons to jump,
+plant, release a bug, chat and pick an emote.
 
 ### Tests and checks
 

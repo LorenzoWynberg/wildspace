@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-import { type Action, animate, type Critter, hop, type Locomotion, makeCritter } from './critter';
+import { type Action, animate, type Critter, hop, lean, leanFor, type Locomotion, makeCritter } from './critter';
 import { type Solid, walkable } from './landscape';
 import { heightAt } from './terrain';
 
@@ -58,7 +58,10 @@ export function jump(me: Player): void {
 const dir = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 
-/** Tank controls: W/S walk, A/D turn (the camera turns with you), Q/E step sideways. */
+/**
+ * Tank controls: W/S walk, A/D turn (the camera turns with you), Q/E move diagonally. Returns whether you're
+ * heading forward, Q and E alone included, even into a wall: that is what swings the camera back behind you.
+ */
 export function movePlayer(
     me: Player,
     solids: Solid[],
@@ -66,7 +69,7 @@ export function movePlayer(
     dt: number,
     camera: THREE.Camera,
     pivot: THREE.Vector3,
-): void {
+): boolean {
     const key = (...names: string[]): number => (names.some((n) => held.has(n)) ? 1 : 0);
     const turn = key('a', 'arrowleft') - key('d', 'arrowright');
     if (turn) {
@@ -76,10 +79,12 @@ export function movePlayer(
     }
     const f = facing(me);
     const left = new THREE.Vector3(f.z, 0, -f.x);
+    const side = key('q') - key('e');
+    // Q and E slant you forward on their own, and backward with S; W adds nothing to them.
     const forward = key('w', 'arrowup') - key('s', 'arrowdown');
-    const strafe = key('q') - key('e');
-    dir.set(0, 0, 0).addScaledVector(f, forward).addScaledVector(left, strafe);
-    const speed = forward < 0 ? 2.6 : 4.2;
+    const ahead = side && !forward ? 1 : forward;
+    dir.set(0, 0, 0).addScaledVector(f, ahead).addScaledVector(left, side);
+    const speed = ahead < 0 ? 2.6 : 4.2;
 
     const p = me.g.position;
     const moving = dir.lengthSq() > 0;
@@ -112,9 +117,11 @@ export function movePlayer(
     // A gesture gets long enough to be seen before setting off cuts it short.
     if (gait !== 'idle' && me.cue && me.cue.age > GESTURE_GRACE) me.cue = null;
     animate(me, gait, dt);
+    lean(me, leanFor(ahead, side), dt);
 
     me.squash = Math.max(0, me.squash - dt * 2);
     hop(me, moving && me.jump === 0 ? Math.abs(Math.sin(me.walk * 11)) * 0.16 : 0);
     const sq = me.squash;
     me.bob.scale.set(1 + sq * 0.5, 1 - sq * 0.6, 1 + sq * 0.5);
+    return ahead > 0;
 }

@@ -21,6 +21,8 @@ const FACE_RANGE = 8;
 export interface Social {
     /** Opens the chat box, starting it with `text` (a `/` to begin a command). */
     open(text?: string): void;
+    /** You emote, at whatever you have selected. */
+    emote(name: Emote): void;
     /** Another player said something. */
     hear(speaker: Guest, text: string): void;
     /** Another player emoted, at `target` (already worded: "Biscuit", "you") or at nobody. */
@@ -128,6 +130,7 @@ export function createSocial(world: World, ui: Overlay, targeting: Targeting): S
             if (text !== undefined) ui.sayText.value = text;
             ui.sayText.focus();
         },
+        emote,
         hear(speaker, text) {
             bubbles.show(speaker, text);
             log.said(them(speaker), text);

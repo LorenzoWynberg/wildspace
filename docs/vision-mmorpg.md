@@ -32,7 +32,7 @@ and the server only sends each player what is near them.
 
 ## Controls and combat
 
-- W/S walk, A/D turn, Q/E strafe, Space jump. No click-to-walk.
+- W/S walk, A/D turn, Q/E move diagonally, Space jump. No click-to-walk.
 - WoW-style: left-click targets, right-click targets and starts auto-attack,
   Tab cycles hostile targets. Auto-attack swings when you are close enough and
   facing the target.
