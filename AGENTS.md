@@ -14,6 +14,8 @@ This is a full-stack Laravel for Rust application with an Inertia + React + Type
 - `src/events/` & `src/listeners/` — Application events and listeners.
 - `database/migrations/` — SQL migrations.
 - `resources/js/pages/` — Inertia React page components.
+- `resources/models/` — glTF models the world client loads (the critter and the farm animals).
+- `art/` — Blender scripts that build those models, with preview sheets.
 - `tests/` — Feature and direct component tests (`#[laravel::test]`).
 
 ## Commands

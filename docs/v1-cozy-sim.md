@@ -1,4 +1,4 @@
-# Wildspace v1 — Cozy Hearthmeadow
+# Wildspace v1: Cozy Hearthmeadow
 
 A small, pretty valley where a few people garden, catch bugs and play with
 animals together. There is no combat and nothing hostile. v1 is also a real
@@ -7,7 +7,7 @@ test of Laravel Rust.
 ## Principles
 
 1. **One living world.** Everyone shares one persistent valley. Plants grow
-   and animals wander while you are away.
+   and animals keep wandering while you are away.
 2. **Pretty first.** Real-time Three.js 3D with careful light, colour and
    atmosphere. No placeholder look.
 3. **Gentle progress.** Skills level quickly; variety levels you faster than
@@ -15,33 +15,42 @@ test of Laravel Rust.
 
 ## The zone
 
-- About 150 m across: village green, farm plots, a pond, a meadow and a little
-  woodland edge with fireflies at night.
-- A day and night cycle of about 20 minutes.
+- A small floating island: a tended meadow, golden wild grass, a pond, a farm
+  pen and a woodland edge with fireflies at night. A village green comes later.
+- A day and night cycle of about 2.5 minutes, which you can pause or scrub.
 
 ## Controls
 
-- W/S walk, A/D turn, Q/E strafe, Space jump. No click-to-walk.
-- Left-click targets an animal, plant or player. Right-click uses the selected
-  hotbar item on the target (pet, feed, plant, water, catch).
-- Hotbar on 1–9 for tools, seeds and food.
+Tank controls (W/S walk, A/D turn, Q/E strafe), no click-to-walk; select with
+a click or Tab, then right-click to act on it. The full list is in the
+[README](../README.md#controls). There is no hotbar yet: tools, seeds and food
+as items come with the bag.
 
 ## Mechanics in
 
+Shipped:
+
 - Movement and camera with the controls above.
-- Animal interactions: target an animal, pet it, feed it, and it follows you
-  for a while.
-- Bag and hotbar.
-- Farming: hoe, seeds as items, watering, growth stages, harvest, Farming XP.
-  - Seeds come from shaking trees, foraging, harvesting or the village.
-  - Plots on the farm belong to one player; plants in the wild are free for
-    anyone.
-- Bug catching: net, jars, releasing bugs, Bug catching XP.
-  - Bees speed up nearby crops; fireflies light up the farm at night.
-- Friendly animals: Biscuit the dog, cats, rabbits, a few cows and pigs.
-- Skill tiers 1–10 for Farming and Bug catching.
-- Multiplayer: names, chat bubbles, waving.
+- Animal interactions: target an animal and pet it. Everyone sees the heart
+  and the happy hop. Biscuit follows whoever petted him last for a while.
+- Farming: planting flowers and saplings, watering, growth stages that keep
+  growing while nobody plays. Plants in the wild are free for anyone.
+  - Seeds also come from shaking trees.
+- Bug catching: a net and a jar, then releasing the bugs into the shared
+  valley.
+  - Bees speed up nearby plants; fireflies glow at night.
+- Friendly animals: Biscuit the pug, cats, rabbits, and cows, pigs, sheep and
+  llamas in the farm pen. They walk the same paths on every screen.
+- Multiplayer: names, colours, chat bubbles, and 11 emotes such as waving.
 - The world saves and survives a server restart.
+
+Still to come:
+
+- Feeding animals.
+- Bag and hotbar.
+- The hoe, seeds as items, harvest, and farm plots that belong to one player.
+- Seeds from foraging, harvesting or the village.
+- Farming and Bug catching XP, with skill tiers 1–10.
 
 ## Mechanics out (for v1)
 
@@ -70,8 +79,10 @@ test of Laravel Rust.
 
 ## Open decisions
 
-- How much of the simulation can Laravel Rust run itself (growth ticks as
-  queued jobs, events over Reverb) before we need a separate game server?
+- How much of the simulation can Laravel Rust run itself before a separate
+  game server is needed? So far, all of v1: growth is computed on read rather
+  than ticked, plant and bug events go over Reverb, and movement is client
+  whispers. See [architecture.md](architecture.md).
 - Does Laravel Rust support SQLite? This decides how easy self-hosted and
   desktop worlds are later.
 - Setting: grounded nature, or a light fantasy touch?
