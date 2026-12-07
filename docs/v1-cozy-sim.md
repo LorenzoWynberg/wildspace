@@ -1,4 +1,4 @@
-# Wildspace v1 — Cozy Hearthmeadow
+# Wildspace v1: Cozy Hearthmeadow
 
 A small, pretty valley where a few people garden, catch bugs and play with
 animals together. There is no combat and nothing hostile. v1 is also a real
@@ -15,19 +15,16 @@ test of Laravel Rust.
 
 ## The zone
 
-- About 150 m across: village green, farm plots, a pond, a meadow and a little
-  woodland edge with fireflies at night.
-- A day and night cycle of about 20 minutes.
+- A small floating island: a tended meadow, golden wild grass, a pond, a farm
+  pen and a woodland edge with fireflies at night. A village green comes later.
+- A day and night cycle of about 2.5 minutes, which you can pause or scrub.
 
 ## Controls
 
-- W/S walk, A/D turn, Q/E strafe, Space jump. No click-to-walk.
-- Left-click or Tab selects an animal, plant, bug or player. Right-click does
-  the obvious thing to it: pet an animal, wave at a player, water a plant or
-  catch a bug in your net. F pets an animal or shakes a tree for seeds.
-- 1 plants a seed and 2 releases the last bug you caught. Enter opens chat,
-  and a `/` command plays an emote.
-- There is no hotbar yet: tools, seeds and food as items come with the bag.
+Tank controls (W/S walk, A/D turn, Q/E strafe), no click-to-walk; select with
+a click or Tab, then right-click to act on it. The full list is in the
+[README](../README.md#controls). There is no hotbar yet: tools, seeds and food
+as items come with the bag.
 
 ## Mechanics in
 
@@ -82,8 +79,8 @@ Still to come:
 
 ## Open decisions
 
-- How much of the simulation can Laravel Rust run itself before we need a
-  separate game server? So far, all of v1: growth is computed on read rather
+- How much of the simulation can Laravel Rust run itself before a separate
+  game server is needed? So far, all of v1: growth is computed on read rather
   than ticked, plant and bug events go over Reverb, and movement is client
   whispers. See [architecture.md](architecture.md).
 - Does Laravel Rust support SQLite? This decides how easy self-hosted and

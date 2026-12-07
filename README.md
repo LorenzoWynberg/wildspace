@@ -5,24 +5,24 @@ is Three.js; the server is [Laravel Rust](https://laravel.com/rust) 0.2, release
 week before this was built on it.
 
 **Play it: [wildspace-wheat.vercel.app](https://wildspace-wheat.vercel.app)**. Open it in two browsers to see
-the second player.
+the second player. The servers sleep when idle, so on a first visit the shared world can take up to a minute
+to come online; you can play solo meanwhile.
 
-![Two players in one valley: one pets Biscuit, who trots after them, plants two seeds, and chats with the other, who waves](docs/media/wildspace.gif)
+![Two players in one valley: one pets Biscuit and plants seeds while the other waves and chats](docs/media/wildspace.gif)
 
-_One browser's view. The pink critter is a second browser, live over WebSockets._
+_One browser's view; the pink critter is a second browser, live over WebSockets._
 
 ## What you can do
 
-- **Walk the valley.** It has a pond, a meadow, woods, a farm pen and a day and night cycle. Everyone shares
-  one persistent valley.
+- **Walk the valley.** It has a pond, a meadow, woods, a farm pen and a day and night cycle.
 - **Plant flowers and trees.** They grow in real time, on everyone's screen, whether or not anyone is playing.
   Watering doubles a plant's growth speed for 10 minutes.
 - **Catch bugs and let them go.** A released bee speeds up the plants around it, for everyone.
 - **Meet the animals.** Cows, pigs, sheep and llamas share the pen, and Biscuit the pug keeps near the spawn.
   Every player sees each animal in the same place. Pet one and everyone sees the heart; pet Biscuit and he
   follows you.
-- **Talk.** Chat appears in speech bubbles. There are 11 emotes (`/wave`, `/dance`, `/hug`, `/help` and more),
-  each played by a rigged chibi critter with 20 animation clips.
+- **Talk.** Chat appears in speech bubbles. There are 11 emotes (`/wave`, `/dance`, `/hug`, `/cheer` and
+  more; `/help` lists them), each played by a rigged chibi critter with 20 animation clips.
 - **Keep playing offline.** The valley renders before the network is up. If the server is unreachable you
   play solo with a few neighbours.
 
@@ -80,15 +80,12 @@ the hardening and the deploy runbook.
 
 ## What I learned building on a week-old framework
 
-Laravel Rust 0.2 came out on 1 December 2026. Most of it did what the docs said the first time: request
-guards, typed validation, models with enum columns, time travel in tests, `broadcast::fake()`, presence
-channels, per-route throttles. These are the rough edges I hit, and how this repo works around each one.
+Most of Laravel Rust 0.2 worked as documented the first time: request guards, typed validation, enum
+columns, time travel in tests, `broadcast::fake()`, presence channels, per-route throttles. These are the rough
+edges and gotchas I hit, and what this repo does about each.
 
-- **`Serialize` isn't in the prelude.** The docs show `use laravel::prelude::*;` and then
-  `#[derive(Serialize)]`. That doesn't compile without `use serde::Serialize;`.
 - **`#[derive(Authenticatable)]` assumes a password and a remember token.** Guests here have only a bearer
   token, so `Guest` implements `Authenticatable` by hand.
-- **The docs use `i64` ids; the scaffold uses `u64`.** I followed the scaffold.
 - **`routing.channels()` can't take a guard.** It always mounts channel auth in the `web` group, with session
   and CSRF. Guests authenticate with a bearer token, so `src/routes/channels.rs` routes `Channels` by hand
   behind the guest guard. The only mention of this is one sentence of rustdoc.
@@ -106,18 +103,19 @@ channels, per-route throttles. These are the rough edges I hit, and how this rep
   and takes the first `X-Forwarded-For` entry, which Vercel writes.
 - **`reverb:start` is documented as a development server.** As a single free instance it has served
   production fine.
-- **The `Cargo.toml` snippets in `broadcasting.md` and `websockets.md` still say `0.1`.**
 - **The `log` and `discard` broadcast connections refuse every channel grant with a 403.** Channel tests have
   to configure a `reverb` connection.
 - **It needs Rust 1.99 or later.** The scaffold pins `rust-version = "1.99"`, so an older toolchain fails before
   the first build. Run `rustup update` first.
-- **The shared build directory can run the wrong checkout's tests.** New apps point Cargo's `build-dir` at one
-  shared cache, which saves gigabytes. With several git worktrees open, a test binary built in one checkout
-  was reused in another, with the first checkout's `CARGO_MANIFEST_DIR` compiled in. The tests ran against the
-  wrong tree's files. Each worktree now builds into its own `target/` with `CARGO_BUILD_BUILD_DIR`.
+- **The shared build directory can run the wrong checkout's tests.** New apps share one Cargo `build-dir`
+  across projects. With several git worktrees open, a test binary built in one checkout was reused in another
+  with the first checkout's `CARGO_MANIFEST_DIR` compiled in, so the tests ran against the wrong files. I now
+  give each worktree its own build directory with `CARGO_BUILD_BUILD_DIR`.
+- **Small doc mismatches.** The docs show `#[derive(Serialize)]` under `use laravel::prelude::*;`, but
+  `Serialize` isn't in the prelude and needs `use serde::Serialize;`. Model examples use `i64` ids where the
+  scaffold uses `u64`. The `Cargo.toml` snippets in `broadcasting.md` and `websockets.md` still say `0.1`.
 
-None of these blocked anything. Each workaround has a comment beside it explaining why the code looks the way
-it does.
+None of these blocked anything.
 
 ## Run it locally
 
@@ -157,8 +155,8 @@ badge reads offline and plants sync through a 20 s poll.
 
 | Key | Action |
 | --- | --- |
-| W / S | Walk forward and back |
-| A / D | Turn (the camera turns with you) |
+| W / S (or ↑ / ↓) | Walk forward and back |
+| A / D (or ← / →) | Turn (the camera turns with you) |
 | Q / E | Step sideways |
 | Space | Jump |
 | Left-click, Tab | Select something; Tab cycles what's nearby |
@@ -166,7 +164,7 @@ badge reads offline and plants sync through a 20 s poll.
 | F | Pet an animal or shake a tree for seeds |
 | 1 | Plant a seed (every fifth is a sapling) |
 | 2 | Release the last bug you caught |
-| Enter | Chat; start with `/` for an emote, `/help` lists them |
+| Enter or / | Chat; start with `/` for an emote, `/help` lists them |
 | Esc | Clear the selection or close chat |
 | Right mouse drag, wheel | Look around, zoom |
 
@@ -180,6 +178,21 @@ npm run check
 ```
 
 GitHub Actions runs the same checks on every pull request (`.github/workflows/ci.yml`).
+
+## Where things live
+
+| Path | What it is |
+| --- | --- |
+| `resources/js/world/` | The Three.js client: terrain, sky, critters, animals, plants, bugs, input and targeting |
+| `resources/js/world/net/` | Guest sign-up, the world snapshot, Echo and the sync loop |
+| `resources/js/world/social/` | Chat bubbles, the chat log and emotes |
+| `resources/views/world.html` | The page; `vite.config.ts` also renders it to the static `index.html` for Vercel |
+| `src/routes/` | `api.rs` (the API), `channels.rs` (presence auth) and `web.rs` (`/`) |
+| `src/models/` | `Guest`, `Plant` (growth on read) and `Bug` |
+| `src/events/` | `PlantPlanted`, `PlantWatered` and `BugReleased`, and the broadcast helper |
+| `tests/` | Feature tests: guests, plants, world, bugs, channels, broadcasts, throttle |
+| `art/` | Blender scripts that build the critter and the animals, with preview sheets |
+| `resources/models/` | The glTF models the game loads |
 
 ## Deploy
 
@@ -199,21 +212,6 @@ GitHub Actions runs the same checks on every pull request (`.github/workflows/ci
 
 If Render assigns different hostnames, update `REVERB_HOST` in `render.yaml` and both rewrites in
 `vercel.json`.
-
-## Where things live
-
-| Path | What it is |
-| --- | --- |
-| `resources/js/world/` | The Three.js client: terrain, sky, critters, animals, plants, bugs, input and targeting |
-| `resources/js/world/net/` | Guest sign-up, the world snapshot, Echo and the sync loop |
-| `resources/js/world/social/` | Chat bubbles, the chat log and emotes |
-| `resources/views/world.html` | The page; `vite.config.ts` also renders it to the static `index.html` for Vercel |
-| `src/routes/` | `api.rs` (the API), `channels.rs` (presence auth) and `web.rs` (`/`) |
-| `src/models/` | `Guest`, `Plant` (growth on read) and `Bug` |
-| `src/events/` | `PlantPlanted`, `PlantWatered` and `BugReleased`, and the broadcast helper |
-| `tests/` | Feature tests: guests, plants, world, bugs, channels, broadcasts, throttle |
-| `art/` | Blender scripts that build the critter and the animals, with preview sheets |
-| `resources/models/` | The glTF models the game loads |
 
 ## Docs
 

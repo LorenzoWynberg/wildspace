@@ -1,4 +1,4 @@
-# Future Wildspace — the MMORPG
+# Future Wildspace: the MMORPG
 
 Parked until v1 is fun. A shared 3D world that mixes Minecraft, WoW and
 RuneScape: gather, level skills, fight wild animals and build.

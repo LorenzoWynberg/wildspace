@@ -17,8 +17,9 @@ A cozy world changes slowly, so nothing in v1 needs a simulation loop on the ser
 
 - **Growth is computed on read.** A plant stores when it was planted (`created_at`), when it was last watered
   (`watered_at`) and the boost it has already banked (`growth_bonus_ms`). `Plant::growth_at` turns that into a
-  stage and the progress through it. The bee boost works the same way: `Plant::bee_bonus_at` counts the
-  released bees within 4 units over their 10-minute window. Nothing is scheduled or queued.
+  stage and the progress through it. The bee boost works the same way: bees released within 4 units of a
+  plant add half speed for 10 minutes, and overlapping bee windows count once (`Plant::bees_released_near`,
+  `Plant::bee_bonus_at`). Nothing is scheduled or queued.
 - **Animals are computed on the client.** Each animal walks a path derived from a shared seed and the clock
   (`roam.ts`). The client takes the clock from the snapshot's server time, so every screen agrees and the
   server stores no animal state. Petting is whispered as `client-pet`.
@@ -28,7 +29,8 @@ A cozy world changes slowly, so nothing in v1 needs a simulation loop on the ser
 
 ### The API
 
-Every route except sign-up sits behind the guest-token guard (`src/http/guards.rs`). It reads
+Every route except sign-up, `/api/version` and `/up` sits behind the guest-token guard
+(`src/http/guards.rs`). It reads
 `Authorization: Bearer <token>`; the database stores only the token's hash.
 
 | Route | What it does |
@@ -53,7 +55,7 @@ The whole API is throttled to 120 requests a minute per client IP.
 - **Client whispers**, accepted only from channel members (`REVERB_APP_ACCEPT_CLIENT_EVENTS_FROM=members`):
   - `client-move` `{id, x, z, ry, a}`: position, heading and current action, about 8 times a second and only
     when something changed;
-  - `client-chat` (120 characters at most, one a second);
+  - `client-chat` (the client sends at most 120 characters, one message a second);
   - `client-emote`, with a sequence number so a repeated emote plays again;
   - `client-pet` `{animal, n}`: the animal's index in the valley's list.
 - **A failed broadcast never fails the write.** `broadcast_to_others` (`src/events/mod.rs`) reports the error
@@ -99,11 +101,8 @@ v1 is a portfolio piece, so it costs nothing, and the link always opens straight
 `vite.config.ts`. The Laravel template's `vite()` call is replaced with the built tags, and any template
 syntax left over fails the build.
 
-Sleeping is fine because of two rules:
-
-- **Growth is computed from timestamps,** as above. Nothing needs to tick while nobody is playing.
-- **The client never waits for the server.** The valley renders immediately and plays solo; the badge shows
-  the connection, and other players and shared plants appear once the app wakes.
+Sleeping is fine because growth is computed from timestamps and the client never waits for the server (both
+above): nothing ticks while nobody plays, and the valley is playable solo until the app wakes.
 
 **Hardening:**
 
@@ -114,7 +113,6 @@ Sleeping is fine because of two rules:
   framework's `"*"` setting would take Vercel's egress address instead and put every visitor in one bucket.
   The trade-off is that a caller going to Render directly can forge the entry.
 - Only `*.vercel.app` and `*.onrender.com` hosts are accepted.
-- Reverb publishes time out after 2 s.
 
 **Secrets** live only in Render. `APP_KEY` and `DATABASE_URL` are entered by hand, and `REVERB_APP_SECRET`
 is generated on the Reverb service, which the app reads with `fromService`. `REVERB_APP_KEY` is public: it
