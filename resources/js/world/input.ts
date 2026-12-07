@@ -12,12 +12,12 @@ export interface Actions {
     toggleIntro(): void;
     /** Enter opens the chat box; `/` opens it ready for a command. */
     openChat(text?: string): void;
-    /** A click that didn't drag: the left button selects, the right button interacts. */
-    click(clientX: number, clientY: number, button: 'left' | 'right'): void;
+    /** A click that didn't drag: the left button selects, the right button interacts; a tap selects or lets go. */
+    click(clientX: number, clientY: number, button: 'left' | 'right' | 'tap'): void;
 }
 
-/** Wires the keyboard and pointer to the world's actions and returns the set of held keys. */
-export function bindInput(canvas: HTMLCanvasElement, actions: Actions): ReadonlySet<string> {
+/** Wires the keyboard and pointer to the world's actions and returns the set of held keys, which the touch stick holds too. */
+export function bindInput(canvas: HTMLCanvasElement, actions: Actions): Set<string> {
     const held = new Set<string>();
 
     addEventListener('keydown', (e) => {
@@ -47,16 +47,33 @@ export function bindInput(canvas: HTMLCanvasElement, actions: Actions): Readonly
     addEventListener('blur', () => held.clear());
 
     // The right button also orbits the camera, so only a press that barely moved counts as a click.
-    let down: { x: number; y: number; button: number } | null = null;
+    // A second finger makes it a pinch, which is never a tap, not even when one finger lifts first.
+    let down: { x: number; y: number; button: number; id: number } | null = null;
+    let fingers = 0;
+    const lift = (e: PointerEvent): void => {
+        if (e.pointerType === 'touch') fingers = Math.max(0, fingers - 1);
+    };
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('pointerdown', (e) => {
-        down = { x: e.clientX, y: e.clientY, button: e.button };
+        if (e.pointerType === 'touch' && ++fingers > 1) {
+            down = null;
+            return;
+        }
+        down = { x: e.clientX, y: e.clientY, button: e.button, id: e.pointerId };
+    });
+    canvas.addEventListener('pointercancel', (e) => {
+        lift(e);
+        down = null;
     });
     canvas.addEventListener('pointerup', (e) => {
+        lift(e);
         const start = down;
         down = null;
-        if (!start || start.button !== e.button || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 5) return;
-        if (e.button === 0) actions.click(e.clientX, e.clientY, 'left');
+        const touch = e.pointerType === 'touch';
+        if (!start || start.id !== e.pointerId || start.button !== e.button) return;
+        if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > (touch ? 10 : 5)) return;
+        if (touch) actions.click(e.clientX, e.clientY, 'tap');
+        else if (e.button === 0) actions.click(e.clientX, e.clientY, 'left');
         else if (e.button === 2) actions.click(e.clientX, e.clientY, 'right');
     });
 

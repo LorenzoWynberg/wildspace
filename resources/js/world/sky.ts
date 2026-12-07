@@ -91,12 +91,12 @@ export interface Daylight {
 }
 
 /** The sun, the sky dome behind the canvas and the fog, all driven by the time of day. */
-export function createDaylight(scene: THREE.Scene, backdrop: HTMLElement, fog: THREE.Fog): Daylight {
+export function createDaylight(scene: THREE.Scene, backdrop: HTMLElement, fog: THREE.Fog, shadowSize = 2048): Daylight {
     const hemi = new THREE.HemisphereLight(0xdff4ff, 0x5d7f45, 0.7 * LEGACY_LIGHT);
     scene.add(hemi);
     const sun = new THREE.DirectionalLight(0xfff2dc, 1.7 * LEGACY_LIGHT);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(shadowSize, shadowSize);
     Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 160 });
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.04;

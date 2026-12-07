@@ -20,6 +20,8 @@ const TOO_FAR = {
 const RING_COLOUR = { animal: 0xf2d14c, guest: 0x5ad16a, plant: 0xf28fb0, bug: 0x7ec4e0 } as const;
 /** How far Tab looks for something to select. */
 const TAB_RANGE = 25;
+/** What a right-click does to each kind of thing, as the touch action button words it. */
+const VERB = { animal: 'Pet', guest: 'Wave', plant: 'Water', bug: 'Catch' } as const;
 const KIND_LABEL = { animal: 'Friendly', guest: 'Player', plant: 'Plant', bug: 'Bug' } as const;
 
 export interface Targeting {
@@ -30,6 +32,8 @@ export interface Targeting {
     cycle(): void;
     /** Right-click: pet the animal, wave at the guest, water the plant or catch the bug. */
     engage(): void;
+    /** What `engage` would do to the selection, and whether it is in reach; null with nothing selected. */
+    offer(): { verb: string; near: boolean } | null;
     /** The entity under a screen point, if any. */
     pick(clientX: number, clientY: number, camera: THREE.Camera, canvas: HTMLCanvasElement): Targetable | null;
     update(now: number): void;
@@ -147,6 +151,12 @@ export function createTargeting(world: World, ui: Overlay): Targeting {
         }
     }
 
+    function offer(): { verb: string; near: boolean } | null {
+        const t = current;
+        if (!t) return null;
+        return { verb: VERB[t.type], near: flatDistance(t.g.position, world.me.g.position) < REACH[t.type] };
+    }
+
     function pick(
         clientX: number,
         clientY: number,
@@ -194,6 +204,7 @@ export function createTargeting(world: World, ui: Overlay): Targeting {
         clear,
         cycle,
         engage,
+        offer,
         pick,
         update,
     };

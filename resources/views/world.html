@@ -2,7 +2,7 @@
 <html lang="en">
     <head>
         <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
         <title>Wildspace, a little world</title>
         {{ vite("resources/js/world/main.ts") }}
     </head>
@@ -49,6 +49,20 @@
                         <dt><kbd>H</kbd></dt>
                         <dd>hide or show this</dd>
                     </dl>
+                    <dl class="keys for-touch">
+                        <dt><kbd>Stick</kbd></dt>
+                        <dd>walk and turn; push hard sideways to step aside</dd>
+                        <dt><kbd>Drag</kbd></dt>
+                        <dd>look around; pinch to zoom</dd>
+                        <dt><kbd>Tap</kbd></dt>
+                        <dd>select something; tap open ground to let go</dd>
+                        <dt><kbd>Big button</kbd></dt>
+                        <dd>pet, wave, water, catch a bug or shake a tree</dd>
+                        <dt><kbd>Arrow</kbd><kbd>Sprout</kbd><kbd>Jar</kbd></dt>
+                        <dd>jump, plant a seed, let a bug go</dd>
+                        <dt><kbd>Bubble</kbd><kbd>Smile</kbd></dt>
+                        <dd>chat, or emote at what you selected</dd>
+                    </dl>
                 </div>
             </div>
         </section>
@@ -78,9 +92,43 @@
             </div>
             <div class="row">
                 <button id="play" class="alt" type="button" aria-pressed="true">Pause time</button>
-                <label for="time">Time of day: <span id="phase">Morning</span></label>
+                <label for="time"><span class="words">Time of day:</span> <span id="phase">Morning</span></label>
                 <input id="time" type="range" min="0" max="1000" value="380">
             </div>
         </section>
+        <div id="touch" hidden>
+            <div id="stick" aria-hidden="true"><i id="knob"></i></div>
+            <div id="talk">
+                <button id="tChat" class="round" type="button" aria-label="Chat">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" />
+                    </svg>
+                </button>
+                <button id="tEmote" class="round" type="button" aria-label="Emotes" aria-expanded="false" aria-controls="emotes">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M8.5 14.5c.9 1.3 2.1 2 3.5 2s2.6-.7 3.5-2M9 9.5h.01M15 9.5h.01" />
+                    </svg>
+                </button>
+            </div>
+            <div id="emotes" class="panel" role="menu" aria-label="Emotes" hidden></div>
+            <div id="pad">
+                <button id="tAct" type="button" disabled><span id="tActLabel">Act</span></button>
+                <button id="tJump" class="round" type="button" aria-label="Jump">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18V5M6.5 10.5 12 5l5.5 5.5M6 21h12" /></svg>
+                </button>
+                <button id="tPlant" class="round" type="button" aria-label="Plant a seed">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 21v-9M12 12c0-4-3-6.5-7.5-6.5 0 4 3 6.5 7.5 6.5zM12 10c0-3.2 2.4-5.5 6.5-5.5 0 3.2-2.4 5.5-6.5 5.5z" />
+                    </svg>
+                </button>
+                <button id="tRelease" class="round" type="button" aria-label="Release a bug" disabled>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M8 3h8M9 3v3.2C7.2 7.2 6 8.8 6 11v6.5A3.5 3.5 0 0 0 9.5 21h5a3.5 3.5 0 0 0 3.5-3.5V11c0-2.2-1.2-3.8-3-4.8V3M6 12h12" />
+                    </svg>
+                    <b id="tJar"></b>
+                </button>
+            </div>
+        </div>
     </body>
 </html>

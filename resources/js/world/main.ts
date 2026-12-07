@@ -19,6 +19,7 @@ import { animateTrees, growPlants, nearestTree, plantSeed, shakeTree } from './p
 import { buildClouds, buildStars, createDaylight, DAY_SECONDS, phaseName } from './sky';
 import { createSocial } from './social/social';
 import { createTargeting } from './targeting';
+import { bindTouch, coarsePointer, type Deed } from './touch';
 import { buildIsland, createRandom } from './terrain';
 import { createBadge, createIntro, createToaster, overlay, placeTag } from './ui';
 import type { Stage, Targetable, World } from './world';
@@ -32,7 +33,8 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+// A phone draws fewer pixels and a smaller shadow map, so it keeps up.
+renderer.setPixelRatio(Math.min(devicePixelRatio, coarsePointer ? 1.5 : 2));
 ui.world.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -68,7 +70,7 @@ const bugs = seedBugs(stage, land.flowerSpots);
 const fireflies = buildFireflies(stage);
 const stars = buildStars(scene, rand);
 const toaster = createToaster(ui.toast);
-const intro = createIntro(ui.intro, ui.introToggle, matchMedia('(pointer: coarse)').matches);
+const intro = createIntro(ui.intro, ui.introToggle, coarsePointer);
 
 const world: World = {
     ...stage,
@@ -92,7 +94,7 @@ const world: World = {
 };
 
 // ---------- time of day ----------
-const daylight = createDaylight(scene, ui.world, fog);
+const daylight = createDaylight(scene, ui.world, fog, coarsePointer ? 1024 : 2048);
 let dayT = 0.38;
 let playing = !reduceMotion;
 
@@ -139,23 +141,47 @@ function updateJar(): void {
     if (ui.jar.textContent === count) return;
     ui.jar.textContent = count;
     ui.bugs.disabled = world.jar.length === 0;
+    touch.setJar(world.jar.length);
+}
+
+/** Who is at your feet, or failing that the tree you're standing under: what F reaches. */
+function nearby() {
+    const animal = nearestAnimal(world, INTERACT_RADIUS.animal);
+    return { animal, tree: animal ? null : nearestTree(world, INTERACT_RADIUS.tree) };
 }
 
 /** F: pet whoever is at your feet, otherwise shake the tree you're standing under. */
 function interact(): void {
-    const animal = nearestAnimal(world, INTERACT_RADIUS.animal);
+    const { animal, tree } = nearby();
     if (animal) {
         act(me, 'pet');
         world.toast(pet(world, animal));
         return;
     }
-    const tree = nearestTree(world, INTERACT_RADIUS.tree);
     world.toast(tree ? shakeTree(world, tree) : 'Walk up to a tree first');
+}
+
+/** The touch action button: the selection when it's in reach, else what F reaches, else the selection from afar. */
+function touchDeed({ animal, tree }: ReturnType<typeof nearby>): (Deed & { run(): void }) | null {
+    const offer = targeting.offer();
+    if (offer?.near) return { verb: offer.verb, ready: true, run: () => targeting.engage() };
+    if (animal ?? tree) return { verb: animal ? 'Pet' : 'Shake', ready: true, run: interact };
+    return offer && { verb: offer.verb, ready: false, run: () => targeting.engage() };
 }
 
 ui.plant.addEventListener('click', plant);
 ui.bugs.addEventListener('click', release);
 ui.interact.addEventListener('click', interact);
+
+/** Around a tap, a fingertip wide: a fingertip covers more than the one pixel a mouse points at. */
+const FINGERTIP = [0, 0, 12, 0, -12, 0, 0, 12, 0, -12, 9, 9, -9, 9, 9, -9, -9, -9];
+function pickUnderFinger(x: number, y: number): Targetable | null {
+    for (let k = 0; k < FINGERTIP.length; k += 2) {
+        const entity = targeting.pick(x + FINGERTIP[k], y + FINGERTIP[k + 1], camera, renderer.domElement);
+        if (entity) return entity;
+    }
+    return null;
+}
 
 const held = bindInput(renderer.domElement, {
     plant,
@@ -167,11 +193,24 @@ const held = bindInput(renderer.domElement, {
     toggleIntro: () => intro.toggle(),
     openChat: (text) => social.open(text),
     click(x, y, button) {
-        const entity = targeting.pick(x, y, camera, renderer.domElement);
-        if (!entity) return;
+        const entity = button === 'tap' ? pickUnderFinger(x, y) : targeting.pick(x, y, camera, renderer.domElement);
+        // A tap on open ground lets go of the selection; a click there leaves it be.
+        if (!entity) {
+            if (button === 'tap') targeting.clear();
+            return;
+        }
         if (entity !== targeting.current) targeting.set(entity);
         if (button === 'right') targeting.engage();
     },
+});
+
+const touch = bindTouch(ui, held, {
+    act: () => touchDeed(nearby())?.run(),
+    jump: () => jump(me),
+    plant,
+    releaseBug: release,
+    chat: () => social.open(),
+    emote: (name) => social.emote(name),
 });
 
 // ---------- loop ----------
@@ -205,8 +244,8 @@ function updateZone(): void {
 }
 
 function updateInteractButton(): void {
-    const animal = nearestAnimal(world, INTERACT_RADIUS.animal);
-    const tree = animal ? null : nearestTree(world, INTERACT_RADIUS.tree);
+    const reach = nearby();
+    const { animal, tree } = reach;
     let label = 'Pet / shake';
     if (animal) label = animal === dog ? 'Pet Biscuit' : `Pet the ${animal.kind}`;
     else if (tree) label = 'Shake tree';
@@ -214,6 +253,7 @@ function updateInteractButton(): void {
     const ready = Boolean(animal ?? tree);
     ui.interact.disabled = !ready;
     ui.interact.classList.toggle('ready', ready);
+    if (touch.active) touch.setDeed(touchDeed(reach));
 }
 
 const timer = new THREE.Timer();

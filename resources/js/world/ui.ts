@@ -35,6 +35,18 @@ export function overlay() {
         chatLog: byId('chatLog', HTMLOListElement),
         say: byId('say', HTMLFormElement),
         sayText: byId('sayText', HTMLInputElement),
+        touch: byId('touch', HTMLDivElement),
+        stick: byId('stick', HTMLDivElement),
+        knob: byId('knob', HTMLElement),
+        touchAct: byId('tAct', HTMLButtonElement),
+        touchActLabel: byId('tActLabel', HTMLSpanElement),
+        touchJump: byId('tJump', HTMLButtonElement),
+        touchPlant: byId('tPlant', HTMLButtonElement),
+        touchRelease: byId('tRelease', HTMLButtonElement),
+        touchJar: byId('tJar', HTMLElement),
+        touchChat: byId('tChat', HTMLButtonElement),
+        touchEmote: byId('tEmote', HTMLButtonElement),
+        emotes: byId('emotes', HTMLDivElement),
     };
 }
 
